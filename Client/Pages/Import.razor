@@ -257,7 +257,11 @@
             }
             
             ShowSuccess(successMessage);
-            
+
+            // Blazor only re-renders when the event handler finishes, so render the
+            // success message now; otherwise it is never seen before the redirect.
+            StateHasChanged();
+
             // Redirect to home page after a short delay
             await Task.Delay(3000);
             Navigation.NavigateTo("/", forceLoad: true);
