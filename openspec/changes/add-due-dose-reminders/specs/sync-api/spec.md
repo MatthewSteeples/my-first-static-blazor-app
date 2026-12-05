@@ -28,6 +28,18 @@
 - **WHEN** it calls `DELETE /api/reminders`
 - **THEN** the response is 204 and no push is ever sent for those reminders
 
+### Requirement: Reminder schedule lookup
+`GET /api/reminders` SHALL require a Bearer token (401 if missing or invalid) and SHALL return the identity's stored schedule: whether a push endpoint is stored, its host, when the schedule was last stored, any pending push retry time, and each reminder's `itemId`, `dueAt` and `sentAt` (null while unsent). It SHALL NOT return the full endpoint URL.
+
+#### Scenario: Reading the schedule
+- **GIVEN** an identity whose 13:08 reminder is unsent and whose 09:00 reminder was pushed at 09:00
+- **WHEN** it calls `GET /api/reminders`
+- **THEN** the response is 200, `hasEndpoint` is true, and it lists the 13:08 reminder with `sentAt` null and the 09:00 reminder with `sentAt` 09:00
+
+#### Scenario: Nothing stored
+- **WHEN** an identity with no endpoint calls `GET /api/reminders`
+- **THEN** the response is 200 with `hasEndpoint` false and no reminders
+
 ### Requirement: Reminder storage
 Each identity's Durable Object SHALL store at most one push endpoint and one reminder per item. A replacement SHALL drop items left out of it, ignore reminders whose due time has passed, and keep an item's "sent" state only when its due time is unchanged.
 

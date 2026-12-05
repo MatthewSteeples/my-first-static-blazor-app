@@ -98,3 +98,41 @@ export function isAllowedPushEndpoint(endpoint: string): boolean {
 	const host = url.hostname.toLowerCase();
 	return ALLOWED_PUSH_HOSTS.some((allowed) => allowed(host));
 }
+
+export interface ScheduleSnapshot {
+	hasEndpoint: boolean;
+	/** Host of the stored push endpoint only: the full URL is a capability and is never returned. */
+	endpointHost: string | null;
+	/** Epoch milliseconds of the last accepted schedule upload, as ISO-8601, or null. */
+	lastScheduleAt: string | null;
+	/** When a push that failed with 429/5xx is retried, as ISO-8601, or null. */
+	retryAt: string | null;
+	reminders: ReminderRow[];
+}
+
+/** What `GET /api/reminders` returns, ordered by due time. */
+export function describeSchedule(
+	rows: ReminderRow[],
+	endpoint: string | null,
+	lastScheduleAt: number | null,
+	retryAt: number | null,
+): ScheduleSnapshot {
+	let endpointHost: string | null = null;
+	if (endpoint) {
+		try {
+			endpointHost = new URL(endpoint).hostname;
+		} catch {
+			endpointHost = null;
+		}
+	}
+
+	return {
+		hasEndpoint: endpoint !== null,
+		endpointHost,
+		lastScheduleAt: lastScheduleAt === null ? null : new Date(lastScheduleAt).toISOString(),
+		retryAt: retryAt === null ? null : new Date(retryAt).toISOString(),
+		reminders: [...rows]
+			.sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt))
+			.map((r) => ({ itemId: r.itemId, dueAt: r.dueAt, sentAt: r.sentAt })),
+	};
+}

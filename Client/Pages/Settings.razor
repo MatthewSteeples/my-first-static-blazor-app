@@ -173,6 +173,74 @@
                 <p class="mb-2">Reminders are paused on items that have them turned on. Allow reminders again to resume them.</p>
             }
 
+            @if (remindersConsent)
+            {
+                <div class="d-flex align-items-center gap-2 mt-3 mb-2">
+                    <h6 class="mb-0">Upcoming reminders</h6>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@statusLoading" @onclick="LoadUpcomingAsync">
+                        @(statusLoading ? "Checking…" : "Refresh")
+                    </button>
+                </div>
+
+                @if (reminderStatus is null)
+                {
+                    <p class="text-muted mb-2">@(statusLoading ? "Checking with the server…" : "Not checked yet.")</p>
+                }
+                else
+                {
+                    @if (reminderStatus.ServerError is { } serverError)
+                    {
+                        <p class="text-warning mb-2" id="reminder-server-error">
+                            Couldn't reach the reminder server (@ServerErrorText(serverError)), so these show this device's plan only.
+                        </p>
+                    }
+                    else if (!reminderStatus.HasEndpoint)
+                    {
+                        <p class="text-warning mb-2">The server has no push address for this device, so it can't send reminders.</p>
+                    }
+
+                    @if (reminderStatus.Reminders.Count == 0)
+                    {
+                        <p class="text-muted mb-2">No reminders planned. Reminders are planned after a dose of an item with reminders on is tracked.</p>
+                    }
+                    else
+                    {
+                        <ul class="list-group mb-2" id="upcoming-reminders">
+                            @foreach (var reminder in reminderStatus.Reminders)
+                            {
+                                <li class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                                    <div>
+                                        <div>@(string.IsNullOrEmpty(reminder.Name) ? "Unknown item" : reminder.Name)</div>
+                                        <small class="text-muted">Due @FormatLocal(reminder.DueAtUtc)</small>
+                                    </div>
+                                    <span class="text-end">@ReminderStateBadge(reminder)</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    <dl class="row mb-2 small">
+                        <dt class="col-sm-4">Last upload:</dt>
+                        <dd class="col-sm-8" id="reminder-last-upload">@LastUploadText</dd>
+                        @if (reminderStatus.ServerError is null)
+                        {
+                            <dt class="col-sm-4">Server last updated:</dt>
+                            <dd class="col-sm-8">@(reminderStatus.ServerLastScheduleAtUtc is { } stored ? FormatLocal(stored) : "Never")</dd>
+                            @if (reminderStatus.EndpointHost is { } host)
+                            {
+                                <dt class="col-sm-4">Push service:</dt>
+                                <dd class="col-sm-8">@host</dd>
+                            }
+                            @if (reminderStatus.RetryAtUtc is { } retryAt)
+                            {
+                                <dt class="col-sm-4">Push retry:</dt>
+                                <dd class="col-sm-8">The last push failed. Retrying at @FormatLocal(retryAt)</dd>
+                            }
+                        }
+                    </dl>
+                }
+            }
+
             <p class="text-muted mb-0">
                 <small>
                     Turn reminders on for each item in its editor. They're delivered by our server, which receives this device's
@@ -386,7 +454,73 @@
         permission = await DueReminders.GetPermissionAsync();
         subscribed = await DueReminders.IsSubscribedAsync();
         remindersOn = await DueReminders.HasRemindersOnAsync();
+        if (remindersConsent)
+            _ = LoadUpcomingAsync();
+        else
+            reminderStatus = null;
     }
+
+    private ReminderStatusReport? reminderStatus;
+    private bool statusLoading;
+
+    private async Task LoadUpcomingAsync()
+    {
+        if (statusLoading)
+            return;
+        statusLoading = true;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            reminderStatus = await DueReminders.GetStatusAsync();
+        }
+        catch (JSException)
+        {
+            reminderStatus = new ReminderStatusReport("unavailable", false, null, null, null, false, null, []);
+        }
+        finally
+        {
+            statusLoading = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private static string FormatLocal(DateTime utc) =>
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("ddd HH:mm");
+
+    private static string ServerErrorText(string error) => error switch
+    {
+        "network" => "no connection",
+        "no-token" => "no sign-in token",
+        "unavailable" => "not available in this browser",
+        _ => $"HTTP {error}",
+    };
+
+    private string LastUploadText
+    {
+        get
+        {
+            if (reminderStatus?.LastUpload is not { } last)
+                return reminderStatus?.UploadPending == true ? "Waiting to retry" : "None recorded on this device";
+
+            var what = last.Method == "DELETE" ? "Clear" : "Schedule";
+            var via = last.Source == "background" ? " (background retry)" : string.Empty;
+            var outcome = last.Ok
+                ? "succeeded"
+                : $"failed: {(last.Status == "network" ? "no connection" : last.Status == "no-token" ? "no sign-in token" : $"HTTP {last.Status}")}";
+            var pending = reminderStatus.UploadPending && !last.Ok ? ". Waiting to retry" : string.Empty;
+            return $"{what} {outcome} at {FormatLocal(last.AtUtc)}{via}{pending}";
+        }
+    }
+
+    private static RenderFragment ReminderStateBadge(UpcomingReminder reminder) => reminder.State switch
+    {
+        UpcomingReminderState.Scheduled => @<span class="badge text-bg-primary">Scheduled</span>,
+        UpcomingReminderState.Sent => @<span><span class="badge text-bg-success">Sent</span><br /><small class="text-muted">@FormatLocal(reminder.SentAtUtc!.Value)</small></span>,
+        UpcomingReminderState.ServerOnly => @<span class="badge text-bg-secondary">Server only</span>,
+        UpcomingReminderState.Unknown => @<span class="badge text-bg-light">Planned</span>,
+        _ when reminder.ServerDueAtUtc is { } serverDue => @<span><span class="badge text-bg-warning">Not on server</span><br /><small class="text-muted">Server has @FormatLocal(serverDue)</small></span>,
+        _ => @<span class="badge text-bg-warning">Not on server</span>,
+    };
 
     private async Task OnRemindersConsentChanged(ChangeEventArgs e)
     {

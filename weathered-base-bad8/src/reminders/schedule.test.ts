@@ -7,6 +7,7 @@ import {
 	nextAlarmAt,
 	ONE_WEEK_MS,
 	type ReminderRow,
+	describeSchedule,
 } from "./schedule";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -131,5 +132,41 @@ describe("isAllowedPushEndpoint", () => {
 		"not a url",
 	])("rejects %s", (endpoint) => {
 		expect(isAllowedPushEndpoint(endpoint)).toBe(false);
+	});
+});
+
+describe("describeSchedule", () => {
+	const at = (iso: string) => Date.parse(iso);
+
+	test("reports the endpoint by host only, and lists reminders by due time with their sent state", () => {
+		const snapshot = describeSchedule(
+			[
+				{ itemId: "b", dueAt: "2026-12-05T13:08:00.000Z", sentAt: null },
+				{ itemId: "a", dueAt: "2026-12-05T09:00:00.000Z", sentAt: "2026-12-05T09:00:01.000Z" },
+			],
+			"https://fcm.googleapis.com/fcm/send/secret-token",
+			at("2026-12-05T11:08:01.000Z"),
+			null,
+		);
+
+		expect(snapshot.hasEndpoint).toBe(true);
+		expect(snapshot.endpointHost).toBe("fcm.googleapis.com");
+		expect(JSON.stringify(snapshot)).not.toContain("secret-token");
+		expect(snapshot.lastScheduleAt).toBe("2026-12-05T11:08:01.000Z");
+		expect(snapshot.retryAt).toBeNull();
+		expect(snapshot.reminders.map((r) => [r.itemId, r.sentAt])).toEqual([
+			["a", "2026-12-05T09:00:01.000Z"],
+			["b", null],
+		]);
+	});
+
+	test("nothing stored", () => {
+		expect(describeSchedule([], null, null, null)).toEqual({
+			hasEndpoint: false,
+			endpointHost: null,
+			lastScheduleAt: null,
+			retryAt: null,
+			reminders: [],
+		});
 	});
 });

@@ -124,6 +124,36 @@ export class PutReminders extends OpenAPIRoute {
 	}
 }
 
+const ScheduleSnapshotSchema = z.object({
+	hasEndpoint: z.boolean(),
+	endpointHost: z.string().nullable(),
+	lastScheduleAt: z.string().nullable(),
+	retryAt: z.string().nullable(),
+	reminders: z.array(z.object({ itemId: z.string(), dueAt: z.string(), sentAt: z.string().nullable() })),
+});
+
+export class GetReminders extends OpenAPIRoute {
+	schema = {
+		tags: ["Reminders"],
+		summary: "Read back this identity's stored reminder schedule (for troubleshooting)",
+		responses: {
+			"200": {
+				description: "The stored schedule. The push endpoint is reported by host only.",
+				content: { "application/json": { schema: ScheduleSnapshotSchema } },
+			},
+			"401": { description: "JWT missing or invalid", content: { "application/json": { schema: ErrorSchema } } },
+		},
+	};
+
+	async handle(c: AppContext) {
+		const auth = await authenticate(c);
+		if ("response" in auth) return auth.response;
+
+		const doResponse = await stubFor(c, auth.subject).fetch(new Request("https://do/reminders", { method: "GET" }));
+		return jsonResponse(c, doResponse.status, await doResponse.json());
+	}
+}
+
 export class DeleteReminders extends OpenAPIRoute {
 	schema = {
 		tags: ["Reminders"],

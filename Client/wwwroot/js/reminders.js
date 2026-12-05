@@ -10,6 +10,8 @@
 	const REMINDER_STORE = 'reminders';
 	const PENDING_KEY = 'reminders-pending';
 	const LAST_REQUEST_KEY = 'reminders-last-request';
+	// { at: ISO time, method, ok, status: HTTP status or 'network' | 'no-token', source: 'page' | 'background' }
+	const LAST_RESULT_KEY = 'reminders-last-result';
 	const SYNC_TAG = 'reminders';
 
 	function openDb() {
@@ -66,6 +68,15 @@
 			if (registration?.sync) await registration.sync.register(SYNC_TAG);
 		} catch {
 			// Background Sync unsupported: the page retries on its next start.
+		}
+	}
+
+	async function recordResult(method, ok, status) {
+		try {
+			await withStore(AUTH_STORE, 'readwrite', store =>
+				store.put({ at: new Date().toISOString(), method, ok, status: String(status), source: 'page' }, LAST_RESULT_KEY));
+		} catch {
+			// Diagnostics only
 		}
 	}
 
@@ -157,6 +168,7 @@
 			try {
 				const token = await getJwt();
 				if (!token) {
+					await recordResult(method, false, 'no-token');
 					await registerRetry();
 					return false;
 				}
@@ -168,6 +180,7 @@
 					cache: 'no-store'
 				});
 
+				await recordResult(method, response.ok, response.status);
 				if (response.ok) {
 					await withStore(AUTH_STORE, 'readwrite', store => store.delete(PENDING_KEY));
 					return true;
@@ -176,9 +189,37 @@
 				if (response.status >= 500) await registerRetry();
 				return false;
 			} catch {
+				await recordResult(method, false, 'network');
 				await registerRetry();
 				return false;
 			}
+		},
+
+		// Troubleshooting: what the server holds for this identity. Returns a JSON string:
+		// the server's snapshot, or { error: 'no-token' | 'network' | '<HTTP status>' }.
+		getServerSchedule: async function () {
+			try {
+				const token = await getJwt();
+				if (!token) return JSON.stringify({ error: 'no-token' });
+				const response = await fetch('/api/reminders', {
+					method: 'GET',
+					headers: { 'Authorization': `Bearer ${token}` },
+					cache: 'no-store'
+				});
+				if (!response.ok) return JSON.stringify({ error: String(response.status) });
+				return JSON.stringify(await response.json());
+			} catch {
+				return JSON.stringify({ error: 'network' });
+			}
+		},
+
+		// The device's planned reminders ([{ itemId, name, dueAtUtc }]) and the last upload outcome, as a JSON string.
+		getLocalStatus: async function () {
+			const read = async (storeName, run) => { try { return await withStore(storeName, 'readonly', run); } catch { return null; } };
+			const entries = (await read(REMINDER_STORE, store => store.getAll())) || [];
+			const lastResult = (await read(AUTH_STORE, store => store.get(LAST_RESULT_KEY))) || null;
+			const pending = (await read(AUTH_STORE, store => store.get(PENDING_KEY))) === true;
+			return JSON.stringify({ entries, lastResult, pending });
 		},
 
 		isUploadPending: async function () {

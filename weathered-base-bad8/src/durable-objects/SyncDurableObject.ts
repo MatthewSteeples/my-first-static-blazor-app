@@ -8,6 +8,7 @@ import m0001 from "../../drizzle/migrations/0001_reminders.sql";
 import { reminders, syncEvents } from "../db/schema";
 import {
 	applySchedule,
+	describeSchedule,
 	dueReminders,
 	isInactive,
 	nextAlarmAt,
@@ -179,6 +180,7 @@ export class SyncDurableObject extends DurableObject<Env> {
 					if (request.method !== "POST") break;
 					return await this.storeEvent(request);
 				case "/reminders":
+					if (request.method === "GET") return await this.readSchedule();
 					if (request.method === "PUT") return await this.replaceReminders(request);
 					if (request.method === "DELETE") return await this.deleteReminders();
 					break;
@@ -249,6 +251,15 @@ export class SyncDurableObject extends DurableObject<Env> {
 
 		await this.scheduleAlarm();
 		return Response.json({ stored: next.length });
+	}
+
+	private async readSchedule(): Promise<Response> {
+		const [endpoint, lastScheduleAt, retryAt] = await Promise.all([
+			this.ctx.storage.get<string>(KEY_PUSH_ENDPOINT),
+			this.ctx.storage.get<number>(KEY_LAST_SCHEDULE_AT),
+			this.ctx.storage.get<number>(KEY_PUSH_RETRY_AT),
+		]);
+		return Response.json(describeSchedule(this.readReminders(), endpoint ?? null, lastScheduleAt ?? null, retryAt ?? null));
 	}
 
 	private async deleteReminders(): Promise<Response> {

@@ -48,7 +48,45 @@ public interface IDueReminderService
 
     /// <summary>True when any item has "Remind me when due" on (active or paused).</summary>
     Task<bool> HasRemindersOnAsync();
+
+    /// <summary>Troubleshooting: this device's planned reminders joined with what the server holds.</summary>
+    Task<ReminderStatusReport> GetStatusAsync();
 }
+
+public enum UpcomingReminderState
+{
+    /// <summary>The server holds the same due time and hasn't sent it yet.</summary>
+    Scheduled,
+    /// <summary>The server has sent the push for this due time.</summary>
+    Sent,
+    /// <summary>The device planned it but the server doesn't hold this due time.</summary>
+    NotOnServer,
+    /// <summary>The server holds it but the device no longer plans it.</summary>
+    ServerOnly,
+    /// <summary>The server couldn't be reached, so only the device's plan is known.</summary>
+    Unknown,
+}
+
+public sealed record UpcomingReminder(
+    string ItemId,
+    string Name,
+    DateTime DueAtUtc,
+    UpcomingReminderState State,
+    DateTime? ServerDueAtUtc,
+    DateTime? SentAtUtc);
+
+public sealed record LastUploadResult(DateTime AtUtc, string Method, bool Ok, string Status, string Source);
+
+public sealed record ReminderStatusReport(
+    /// <summary>Null when the server was reached; otherwise "network", "no-token" or an HTTP status.</summary>
+    string? ServerError,
+    bool HasEndpoint,
+    string? EndpointHost,
+    DateTime? ServerLastScheduleAtUtc,
+    DateTime? RetryAtUtc,
+    bool UploadPending,
+    LastUploadResult? LastUpload,
+    IReadOnlyList<UpcomingReminder> Reminders);
 
 /// <summary>
 /// Keeps the server's reminder schedule (push endpoint, item ids, due times) and the service worker's
@@ -229,6 +267,70 @@ public sealed class DueReminderService : IDueReminderService, IDisposable
         };
     }
 
+    public async Task<ReminderStatusReport> GetStatusAsync()
+    {
+        var localJson = await _js.InvokeAsync<string>("dueReminders.getLocalStatus");
+        var local = JsonSerializer.Deserialize(localJson, ReminderInteropContext.Default.LocalStatus)
+            ?? new LocalStatus([], null, false);
+
+        var serverJson = await _js.InvokeAsync<string>("dueReminders.getServerSchedule");
+        var server = JsonSerializer.Deserialize(serverJson, ReminderInteropContext.Default.ServerSchedule)
+            ?? new ServerSchedule(null, false, null, null, null, null);
+
+        var serverRows = (server.Reminders ?? [])
+            .GroupBy(r => r.ItemId.ToLowerInvariant())
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var rows = new List<UpcomingReminder>();
+        var seen = new HashSet<string>();
+        foreach (var entry in local.Entries)
+        {
+            var key = entry.ItemId.ToLowerInvariant();
+            seen.Add(key);
+            var due = ParseUtc(entry.DueAtUtc) ?? DateTime.MinValue;
+            serverRows.TryGetValue(key, out var onServer);
+            var serverDue = onServer is null ? null : ParseUtc(onServer.DueAt);
+            var sentAt = onServer is null ? null : ParseUtc(onServer.SentAt);
+
+            var state = server.Error is not null ? UpcomingReminderState.Unknown
+                : serverDue != due ? UpcomingReminderState.NotOnServer
+                : sentAt is null ? UpcomingReminderState.Scheduled
+                : UpcomingReminderState.Sent;
+            rows.Add(new UpcomingReminder(entry.ItemId, entry.Name, due, state, serverDue, sentAt));
+        }
+
+        if (server.Error is null)
+        {
+            var names = (await LoadItemsAsync()).ToDictionary(i => i.Id.ToString(), i => i.Name ?? string.Empty);
+            foreach (var (key, onServer) in serverRows.Where(kv => !seen.Contains(kv.Key)))
+            {
+                var due = ParseUtc(onServer.DueAt) ?? DateTime.MinValue;
+                rows.Add(new UpcomingReminder(key, names.GetValueOrDefault(key, string.Empty), due,
+                    UpcomingReminderState.ServerOnly, due, ParseUtc(onServer.SentAt)));
+            }
+        }
+
+        var last = local.LastResult is { } r && ParseUtc(r.At) is { } at
+            ? new LastUploadResult(at, r.Method ?? string.Empty, r.Ok, r.Status ?? string.Empty, r.Source ?? "page")
+            : null;
+
+        return new ReminderStatusReport(
+            server.Error,
+            server.HasEndpoint,
+            server.EndpointHost,
+            ParseUtc(server.LastScheduleAt),
+            ParseUtc(server.RetryAt),
+            local.Pending,
+            last,
+            rows.OrderBy(x => x.DueAtUtc).ToList());
+    }
+
+    private static DateTime? ParseUtc(string? iso) =>
+        DateTime.TryParse(iso, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var value)
+            ? DateTime.SpecifyKind(value, DateTimeKind.Utc)
+            : null;
+
     public async Task<bool> HasRemindersOnAsync() => ReminderPlanner.AnyActive(await LoadItemsAsync());
 
     public async Task<bool> IsSubscribedAsync() =>
@@ -253,10 +355,17 @@ public sealed record SubscribeResult(string? Endpoint, string? Error);
 public sealed record LocalReminder(string ItemId, string Name, string DueAtUtc);
 public sealed record ScheduleEntry(string ItemId, string DueAt);
 public sealed record ScheduleBody(string Endpoint, ScheduleEntry[] Reminders);
+public sealed record LastResultEntry(string? At, string? Method, bool Ok, string? Status, string? Source);
+public sealed record LocalStatus(LocalReminder[] Entries, LastResultEntry? LastResult, bool Pending);
+public sealed record ServerReminder(string ItemId, string DueAt, string? SentAt);
+public sealed record ServerSchedule(
+    string? Error, bool HasEndpoint, string? EndpointHost, string? LastScheduleAt, string? RetryAt, ServerReminder[]? Reminders);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(LocalReminder[]))]
 [JsonSerializable(typeof(ScheduleBody))]
+[JsonSerializable(typeof(LocalStatus))]
+[JsonSerializable(typeof(ServerSchedule))]
 public partial class ReminderInteropContext : JsonSerializerContext
 {
 }

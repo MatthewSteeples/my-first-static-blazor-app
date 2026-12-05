@@ -72,6 +72,9 @@ A `FluentBadge` "Beta" next to the editor switch and the Settings heading. Setti
 **16. Worker tests in the build gate.**
 `build.sh` runs `npm ci && npm test && npm run typecheck` in `weathered-base-bad8` before `dotnet publish`. Any failure stops the deploy.
 
+**17. Reading the schedule back for troubleshooting.**
+`GET /api/reminders` returns what the identity's Durable Object holds: `hasEndpoint`, the endpoint's host (not the full URL, which is a capability), `retryAt`, and `{ itemId, dueAt, sentAt }` per reminder. Settings joins it with the device's local copy (which has the names) and shows each reminder as scheduled, sent or "Not on server". `reminders.js` records the outcome of the last upload (`reminders-last-result`: time, ok, HTTP status or "network") in the `auth` store, so Settings can say whether the device's latest plan reached the server. Nothing new leaves the device.
+
 ## Risks / Trade-offs
 
 - [Push service delay under Android Doze or iOS power saving] → `Urgency: high`. TTL is 1 hour, and late notifications say when the dose fell due, so a late reminder can't be mistaken for one on time.
@@ -87,7 +90,7 @@ A `FluentBadge` "Beta" next to the editor switch and the Settings heading. Setti
 
 ## Migration Plan
 
-1. Generate VAPID keys and set both Worker secrets in Cloudflare before the first deploy that contains this change.
+1. Generate a VAPID key and set the `VAPID_PRIVATE_KEY` Worker secret in Cloudflare before the first deploy that contains this change.
 2. Deploy as usual. The client and Worker ship together from `build.sh`. The new routes and table are additive. Existing DO data and alarms stay valid (`nextInactivityCheckAt` defaults to now + 1 week if missing). Older items and settings read with reminders off.
 3. Rollback: redeploy the previous build. The previous Worker ignores the `reminders` table, and its alarm handler only runs the weekly check, so no further pushes are sent. The previous client ignores the new flags.
 

@@ -17,6 +17,7 @@
 - [x] 2.6 Add `src/push/vapid.ts`: build an ES256 VAPID JWT (`aud` = endpoint origin, `exp` = now + 12 h, `sub` = app origin) with the WebCrypto helpers from `src/auth/jwt.ts`, and send `POST` with `TTL: 3600`, `Urgency: high` and an empty body. Handle 404/410 (delete endpoint and reminders) and 429/5xx (retry after 60 s, at most 3 times). Verify with vitest against a mocked `fetch` for each status, and check that the generated JWT passes `verifyEs256JwtSignature`.
 - [x] 2.7 Add the chanfana endpoints `GET /api/push/vapid-public-key`, `PUT /api/reminders` (Bearer auth, zod body, allowlist of FCM/Mozilla/Apple/WNS hosts, at most 100 entries) and `DELETE /api/reminders` (204). Register them in `src/index.ts`. Add the `VAPID_PRIVATE_KEY` type to `Env` (by hand in `worker-configuration.d.ts`); the public key is derived from it. Verify with `npm run typecheck` and curl calls under `wrangler dev` (401 without a token, 400 for a disallowed host, 400 for 101 entries, 204 for delete).
 - [x] 2.8 Document generating VAPID keys and setting the secrets in `weathered-base-bad8/README.md`. Verify by following the steps to generate a key pair locally.
+- [x] 2.9 Add `GET /api/reminders` (Bearer auth) and a `GET /reminders` route in `SyncDurableObject` returning `hasEndpoint`, `endpointHost`, `retryAt` and `{ itemId, dueAt, sentAt }` rows. Verify with `npm run typecheck` and curl under `wrangler dev` (401 without a token; after a PUT, the reminder is listed with `sentAt` null; after DELETE, `hasEndpoint` false and no reminders).
 
 ## 3. Client: token, IndexedDB and service workers
 
@@ -35,6 +36,7 @@
 - [x] 4.5 In `Import.razor`, when the imported identity keys differ, call `DueReminderService.ClearServerAsync()` with the old token before writing the keys, then re-plan after import. Verify under `wrangler dev` that the old identity's DO holds no reminders and the new one does.
 - [x] 4.6 Make Home handle `?item={id}` and the `OPEN_ITEM` message: scroll the card into view, highlight it, remove the query, ignore unknown ids, and never add an occurrence. Verify with `/?item=<existing id>` and `/?item=<random guid>`.
 - [x] 4.7 Add a short reminders tip to `GettingStarted.razor` (needs consent, per device, never records a dose, iOS needs the app on the home screen). Verify the page shows it.
+- [x] 4.8 Record the last upload result in `reminders.js` and add an **Upcoming reminders** list to the Settings Reminders section (name, due time, scheduled / sent / not on server, last upload time and outcome, a message when the server can't be reached). Verify in the browser pane under `wrangler dev`: a tracked item shows as scheduled; after a failed upload it shows "Not on server" and the failure.
 
 ## 5. Integration check
 

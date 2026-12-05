@@ -194,3 +194,16 @@ Settings SHALL have a Reminders section, labelled "Beta", with the consent switc
 - **GIVEN** the browser has blocked notifications for the app
 - **WHEN** the user opens Settings
 - **THEN** the Reminders section says notifications are blocked and must be allowed in the browser's site settings
+
+### Requirement: Upcoming reminders in Settings
+While reminder consent is on, the Reminders section in Settings SHALL list this device's planned reminders with item names, due times and server status (scheduled, sent, or not on the server), read from `GET /api/reminders` and named on the device. It SHALL show when the last schedule upload succeeded or failed, and say when the server can't be reached.
+
+#### Scenario: Reminder waiting on the server
+- **GIVEN** Oramorph was tracked at 11:08 with a 1 per 2 hours limit and the upload succeeded
+- **WHEN** the user opens Settings at 12:00
+- **THEN** the list shows "Oramorph" due 13:08 as scheduled, and the last upload as succeeded
+
+#### Scenario: Upload never arrived
+- **GIVEN** the last schedule upload failed
+- **WHEN** the user opens Settings
+- **THEN** the list marks the device's planned reminders that the server doesn't hold as "Not on server", and shows the last upload as failed with its time

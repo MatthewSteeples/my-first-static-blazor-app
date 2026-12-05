@@ -7,6 +7,7 @@
 const reminderStoreName = 'reminders';
 const reminderPendingKey = 'reminders-pending';
 const reminderLastRequestKey = 'reminders-last-request';
+const reminderLastResultKey = 'reminders-last-result';
 const reminderSyncTag = 'reminders';
 const reminderDriftMs = 60 * 1000;
 const reminderLateMs = 5 * 60 * 1000;
@@ -134,6 +135,10 @@ async function onReminderSync() {
             body: last.method === 'PUT' ? JSON.stringify(last.body) : undefined,
             cache: 'no-store'
         });
+
+        await idbRequest(authStoreName, 'readwrite', store => store.put(
+            { at: new Date().toISOString(), method: last.method, ok: response.ok, status: String(response.status), source: 'background' },
+            reminderLastResultKey));
 
         if (response.ok) {
             await idbRequest(authStoreName, 'readwrite', store => store.delete(reminderPendingKey));
