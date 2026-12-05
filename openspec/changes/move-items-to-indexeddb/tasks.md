@@ -49,7 +49,12 @@
 - [x] 7.2 With the 3,000-dose dataset plus four smaller items, measure time from navigation to the Home cards rendering on the previous build and on this build (Performance panel or a `performance.now()` log), and record both numbers in the PR description.
 - [x] 7.3 Install the PWA, go offline, and confirm the app loads, Track Now works and the dose is still there after reopening online.
 
+## 8. Remove the localStorage copies
+
+- [x] 8.1 Add `LegacyStorageCleanup.IsDue(migratedAt, alreadyRemoved, utcNow)` (three calendar months) with tests for just before, exactly at, month end, already removed and a load without a migration date.
+- [x] 8.2 Return `migratedAt` and `legacyRemoved` from `itemStore.loadItems`, and add `itemStore.removeLegacyItems(prefix)` (delete matching localStorage keys, then record `legacyLocalStorageRemoved` in `meta`).
+- [x] 8.3 Call it from `ItemStore.LoadSummariesAsync` in the background when due. Verify in the preview: with the `meta` marker set three months back, reload and confirm the `TrackedItem*` keys are gone, settings and Home cards are unchanged and the marker is written; with it set two months back, the keys stay.
+
 ## Workflow follow-up
 
 - Archive the change after review and merge.
-- Later change: delete the legacy `TrackedItem*` localStorage keys once this has been live for one release.

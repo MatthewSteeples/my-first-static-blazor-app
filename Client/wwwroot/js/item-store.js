@@ -5,7 +5,7 @@
 //   items        { id, json }          json = ItemSummary serialised by .NET (opaque here)
 //   occurrences  { itemId, t, a, s, u } t = actual time in ms (index only); a/s = .NET DateTime strings
 //                auto-increment key, index byItemTime on [itemId, t] (doses may share a time)
-//   meta         { key, value }        migratedFromLocalStorage
+//   meta         { key, value }        migratedFromLocalStorage, legacyLocalStorageRemoved (ISO times)
 //
 // Data crosses to .NET as JSON strings so it is parsed once, with the source-generated serialiser.
 
@@ -17,6 +17,7 @@
 	const META = 'meta';
 	const BY_ITEM_TIME = 'byItemTime';
 	const MIGRATED_KEY = 'migratedFromLocalStorage';
+	const LEGACY_REMOVED_KEY = 'legacyLocalStorageRemoved';
 	const MIN_T = -8640000000000000;
 	const MAX_T = 8640000000000000;
 
@@ -93,12 +94,16 @@
 	async function readItems() {
 		const db = await openDb();
 		const tx = db.transaction([ITEMS, META], 'readonly');
-		const [records, marker] = await Promise.all([
+		const [records, marker, legacyRemoved] = await Promise.all([
 			request(tx.objectStore(ITEMS).getAll()),
 			request(tx.objectStore(META).get(MIGRATED_KEY)),
+			request(tx.objectStore(META).get(LEGACY_REMOVED_KEY)),
 		]);
 		// Item JSON is passed through untouched.
-		return '{"migrated":' + (marker ? 'true' : 'false') + ',"items":[' + records.map(r => r.json).join(',') + ']}';
+		return '{"migrated":' + (marker ? 'true' : 'false')
+			+ ',"migratedAt":' + JSON.stringify(marker && marker.value ? marker.value : null)
+			+ ',"legacyRemoved":' + (legacyRemoved ? 'true' : 'false')
+			+ ',"items":[' + records.map(r => r.json).join(',') + ']}';
 	}
 
 	// Started as soon as this script loads; the first loadItems() call uses it, unless anything has been
@@ -197,6 +202,24 @@
 		await finished;
 	}
 
+	// Deletes the pre-IndexedDB copies (localStorage keys starting with prefix), then records that it was done.
+	// Safe to repeat: a failure part-way leaves the marker unset and the next start tries again.
+	async function removeLegacyItems(prefix) {
+		const keys = [];
+		for (let i = 0; i < localStorage.length; i++) {
+			const key = localStorage.key(i);
+			if (key !== null && key.startsWith(prefix)) keys.push(key);
+		}
+		for (const key of keys) localStorage.removeItem(key);
+
+		const db = await openDb();
+		const tx = db.transaction(META, 'readwrite');
+		const finished = done(tx);
+		tx.objectStore(META).put({ key: LEGACY_REMOVED_KEY, value: new Date().toISOString(), removed: keys.length });
+		await finished;
+		return keys.length;
+	}
+
 	// Import and migration: [{ id, json, occurrences: [{ t, a, s, u }] }]. Each item listed replaces any
 	// existing one with the same id; other items are kept. All or nothing.
 	async function bulkReplace(payloadJson, markMigrated) {
@@ -280,6 +303,7 @@
 		replaceRange,
 		deleteItem,
 		bulkReplace,
+		removeLegacyItems,
 		exportAll,
 		persist,
 		persisted,

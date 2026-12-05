@@ -53,7 +53,7 @@ On **Save**, the system SHALL rebuild the item's occurrence list by re-adding ev
 ## ADDED Requirements
 
 ### Requirement: Migration from localStorage
-On the first start after this change, the system SHALL copy every localStorage entry whose key starts with `TrackedItem` into IndexedDB, reading it with the legacy-tolerant rules above, in a single transaction, and then record that migration is complete. Entries that cannot be read SHALL be skipped and left in place. The localStorage entries SHALL NOT be deleted or written to by this change.
+On the first start after this change, the system SHALL copy every localStorage entry whose key starts with `TrackedItem` into IndexedDB, reading it with the legacy-tolerant rules above, in a single transaction, and then record that migration is complete. Entries that cannot be read SHALL be skipped and left in place. The localStorage entries SHALL NOT be written to, and SHALL be kept as a fallback until the removal below.
 
 #### Scenario: Existing user updates
 - **GIVEN** localStorage holds two items, one with 3,000 occurrences
@@ -73,3 +73,25 @@ On the first start after this change, the system SHALL copy every localStorage e
 - **GIVEN** localStorage holds no `TrackedItem` entries
 - **WHEN** the app starts
 - **THEN** migration is recorded as complete and the empty state is shown
+
+### Requirement: Remove the localStorage copies after three months
+On a start at least three calendar months after the recorded migration time, the system SHALL delete every localStorage entry whose key starts with `TrackedItem` (including entries skipped as unreadable) and then record that the removal is done, so it does not run again. Other localStorage entries (settings, identity, theme) SHALL NOT be touched. The removal SHALL NOT delay showing items, and if it fails it SHALL be retried on the next start. IndexedDB data SHALL NOT be changed by it.
+
+#### Scenario: Before three months
+- **GIVEN** migration was recorded at 2026-12-05 12:00 UTC
+- **WHEN** the app starts at 2027-03-05 11:59 UTC
+- **THEN** the `TrackedItem` localStorage entries are still present
+
+#### Scenario: Three months have passed
+- **GIVEN** migration was recorded at 2026-12-05 12:00 UTC and localStorage holds two `TrackedItem` entries and the app settings
+- **WHEN** the app starts at 2027-03-05 12:00 UTC or later
+- **THEN** both `TrackedItem` entries are deleted, the app settings remain, the Home cards are unchanged, and the removal is recorded
+
+#### Scenario: Month end
+- **GIVEN** migration was recorded at 2026-11-30 09:00 UTC
+- **THEN** the removal is due from 2027-02-28 09:00 UTC
+
+#### Scenario: Already removed
+- **GIVEN** the removal has been recorded
+- **WHEN** the app starts and an older build has since written a `TrackedItem` entry
+- **THEN** that entry is left alone

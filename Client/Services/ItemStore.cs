@@ -56,12 +56,13 @@ public interface IItemStore
 
 public sealed class ItemStore : IItemStore
 {
-    private const string LegacyKeyPrefix = nameof(TrackedItem);
+    private const string LegacyKeyPrefix = LegacyStorageCleanup.KeyPrefix;
 
     private readonly IJSRuntime _js;
     private readonly ILocalStorageService _localStorage;
     private readonly IAppSettingsService _settings;
     private bool _persistenceAnswered;
+    private bool _legacyCleanupStarted;
 
     public ItemStore(IJSRuntime js, ILocalStorageService localStorage, IAppSettingsService settings)
     {
@@ -81,6 +82,14 @@ public sealed class ItemStore : IItemStore
         }
 
         var now = DateTime.UtcNow;
+
+        if (!_legacyCleanupStarted && LegacyStorageCleanup.IsDue(load.MigratedAt, load.LegacyRemoved, now))
+        {
+            // Off the start-up path: the items above are already read from IndexedDB.
+            _legacyCleanupStarted = true;
+            _ = RemoveLegacyItemsAsync();
+        }
+
         for (var i = 0; i < load.Items.Count; i++)
         {
             // Only when the device clock has gone back past what the summary allows for.
@@ -248,6 +257,20 @@ public sealed class ItemStore : IItemStore
 
         if (payload.Count > 0)
             await _settings.UpdateLocalAsync(s => s.FirstItemsStoredUtc ??= now);
+    }
+
+    /// <summary>Deletes the localStorage copies kept since migration. A failure is logged and retried on the next start.</summary>
+    private async Task RemoveLegacyItemsAsync()
+    {
+        try
+        {
+            var removed = await _js.InvokeAsync<int>("itemStore.removeLegacyItems", LegacyKeyPrefix);
+            Console.WriteLine($"Removed {removed} pre-IndexedDB item copies from localStorage.");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Could not remove pre-IndexedDB item copies: {ex.Message}");
+        }
     }
 
     private static StoredItemWrite ToWrite(TrackedItem item, DateTime now) => new()

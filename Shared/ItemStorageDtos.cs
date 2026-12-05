@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
@@ -9,6 +10,14 @@ namespace BlazorApp.Shared
     {
         [JsonPropertyName("migrated")]
         public bool Migrated { get; set; }
+
+        /// <summary>When items were copied from localStorage (null before migration).</summary>
+        [JsonPropertyName("migratedAt")]
+        public DateTime? MigratedAt { get; set; }
+
+        /// <summary>True once the old localStorage copies have been deleted.</summary>
+        [JsonPropertyName("legacyRemoved")]
+        public bool LegacyRemoved { get; set; }
 
         [JsonPropertyName("items")]
         public List<ItemSummary> Items { get; set; } = [];

@@ -22,7 +22,6 @@ See proposal.md for the motivation. Current state that shapes the approach:
 - Changing the export file format or sync payload format.
 - Moving app settings, identity or theme out of localStorage.
 - Reading items from the service worker (made possible, not done).
-- Deleting the legacy localStorage keys (a later change).
 
 ## Decisions
 
@@ -87,5 +86,5 @@ JS functions: `loadItems`, `isMigrated`, `getOccurrences(itemId, fromMs, toMs, l
 ## Migration Plan
 
 1. Ship the new build. On first start, `ItemStore` sees no marker, reads `TrackedItem*` keys with Blazored (legacy TimeSpan formats), builds summaries and occurrence rows, and calls `bulkReplace(..., markMigrated: true)`.
-2. Old keys stay as a fallback for one release. A later change deletes them.
-3. Rollback: redeploy the previous build; it reads localStorage as before (stale as noted above).
+2. Old keys stay as a fallback. On the first start at least three calendar months after the migration time stored in the `meta` marker, `ItemStore` deletes every `TrackedItem*` localStorage key (in the background, after the items are loaded) and records `legacyLocalStorageRemoved` in `meta` so it runs once. The rule is `LegacyStorageCleanup.IsDue` in Shared, unit-tested. Keys are removed before the marker is written, so a failure part-way is retried on the next start.
+3. Rollback: redeploy the previous build; it reads localStorage as before (stale as noted above). After the three-month removal an older build would find no items; the user's data is still in IndexedDB and returns with the newer build.
