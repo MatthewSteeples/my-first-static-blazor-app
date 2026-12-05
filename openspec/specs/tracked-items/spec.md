@@ -75,8 +75,12 @@ On **Save**, the system SHALL rebuild the item's occurrence list by re-adding ev
 - **THEN** the stored item keeps its previous Name
 
 ### Requirement: Delete an item
-**Delete** SHALL immediately remove the item from localStorage, emit a `Deleted` sync event with no payload and return to the Home page. There is currently no confirmation prompt.
+**Delete** SHALL first ask the user to confirm in a dialog that names the item and says its history will be removed. Only on confirmation SHALL the system remove the item from localStorage, emit a `Deleted` sync event with no payload and return to the Home page.
 
 #### Scenario: Delete
-- **WHEN** the user selects **Delete** in the editor
+- **WHEN** the user selects **Delete** in the editor and confirms
 - **THEN** the item no longer appears on the Home page
+
+#### Scenario: Delete cancelled
+- **WHEN** the user selects **Delete** and then cancels the dialog
+- **THEN** the item is not deleted, no sync event is emitted and the editor stays open with any unsaved edits intact
