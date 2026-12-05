@@ -1,0 +1,42 @@
+schema: spec-driven
+
+context: |
+  P4nda Tracker helps people avoid exceeding medication dose limits. Treat any change to
+  limit, safety-timestamp or next-due logic (Shared/Target.cs, Shared/TrackedItem.cs) as
+  safety-critical: specify it with concrete time-based scenarios and cover it in Shared.Tests.
+  The Cloudflare build runs Shared.Tests and will not publish if any test fails.
+  User data stays on the device by default. Anything that sends data off the device must be
+  opt-in, off by default, and gated by the experimental Cloudflare/API posting setting.
+  Stored data (localStorage JSON, export files) must stay readable by newer versions:
+  changes to persisted models need a backward-compatible read path.
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
