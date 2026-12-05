@@ -24,7 +24,7 @@ A tracked item SHALL have an Id (GUID), a Name, a Favourite flag, an optional De
 - **THEN** it has empty occurrence, limit and stock acquisition lists and is not a favourite
 
 ### Requirement: Time span compatibility
-Limit windows SHALL be written as TimeSpans in the invariant constant format (`c`, for example `1.00:00:00`). When reading, the system SHALL also accept the legacy Blazored.LocalStorage 4.x format (`d.hh:mm:ss:FFF`, for example `1.00:00:00:`), general TimeSpan strings and numeric ticks, and SHALL treat an empty string as zero. An unparseable value MUST fail deserialisation.
+Export files SHALL write limit windows in the invariant constant format (`c`, for example `1.00:00:00`); localStorage currently receives the legacy format (for example `1.00:00:00:`) from Blazored.LocalStorage. When reading, the system SHALL also accept the legacy Blazored.LocalStorage 4.x format (`d.hh:mm:ss:FFF`, for example `1.00:00:00:`), general TimeSpan strings and numeric ticks, and SHALL treat an empty string as zero. An unparseable value MUST fail deserialisation.
 
 #### Scenario: Legacy frequency still loads
 - **WHEN** a stored limit has `Frequency` set to `"0.04:00:00:"`

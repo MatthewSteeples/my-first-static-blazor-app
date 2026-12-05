@@ -1,0 +1,23 @@
+@using Microsoft.FluentUI.AspNetCore.Components
+
+<FluentDialogBody>
+    <ChildContent>
+        <p class="mb-0">Delete <strong>@ItemName</strong>? Its history, limits and stock records will be removed from this device. This can't be undone.</p>
+    </ChildContent>
+    <ActionTemplate>
+        <button type="button" class="btn btn-secondary" @onclick="Cancel">Cancel</button>
+        <button type="button" class="btn btn-danger" @onclick="Confirm">Delete</button>
+    </ActionTemplate>
+</FluentDialogBody>
+
+@code {
+    [CascadingParameter]
+    public IDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter]
+    public string? ItemName { get; set; }
+
+    private async Task Confirm() => await Dialog.CloseAsync(DialogResult.Ok(true));
+
+    private async Task Cancel() => await Dialog.CloseAsync(DialogResult.Cancel());
+}

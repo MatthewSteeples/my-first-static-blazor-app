@@ -8,6 +8,7 @@
 @inject NavigationManager Navigation
 @inject Blazored.LocalStorage.ILocalStorageService localStorage
 @inject ISyncEventService syncEventService
+@inject IDialogService DialogService
 
 <PageTitle>Edit Item</PageTitle>
 
@@ -219,8 +220,25 @@
         Navigation.NavigateTo("/stats/" + Item.Id);
     }
 
-    async void Delete()
+    async Task Delete()
     {
+        var itemName = string.IsNullOrWhiteSpace(Item.Name) ? "this item" : Item.Name;
+        var options = new DialogOptions
+        {
+            Header = { Title = "Delete item?" },
+            Modal = true,
+            Parameters = new Dictionary<string, object?>
+            {
+                [nameof(ConfirmDeleteDialog.ItemName)] = itemName,
+            },
+        };
+
+        var result = await DialogService.ShowDialogAsync<ConfirmDeleteDialog>(options);
+        if (result.Cancelled)
+        {
+            return;
+        }
+
         await localStorage.RemoveItemAsync(nameof(TrackedItem) + Item.Id);
         await syncEventService.EnqueueAsync(new SyncEvent
         {

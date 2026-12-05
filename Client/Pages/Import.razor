@@ -272,22 +272,16 @@
     {
         try
         {
-            var exportData = JsonSerializer.Deserialize(fileContent, SerializationContext.Default.ExportData);
-            if (exportData == null)
-            {
-                return Task.FromResult(new ImportAnalysisResult { IsValid = false, ErrorMessage = "Invalid file format. Expected an export file with Identity and TrackedItems." });
-            }
+            // Accepts both the export format and a plain array of tracked items (older backups).
+            var parsed = ImportFileParser.Parse(fileContent);
 
-            return Task.FromResult(new ImportAnalysisResult 
-            { 
-                IsValid = true, 
-                TrackedItems = exportData.TrackedItems.Where(i => i != null).ToArray(),
-                ImportedIdentity = exportData.Identity
+            return Task.FromResult(new ImportAnalysisResult
+            {
+                IsValid = parsed.IsValid,
+                ErrorMessage = parsed.ErrorMessage,
+                TrackedItems = parsed.TrackedItems,
+                ImportedIdentity = parsed.Identity
             });
-        }
-        catch (JsonException ex)
-        {
-            return Task.FromResult(new ImportAnalysisResult { IsValid = false, ErrorMessage = $"Failed to parse file: {ex.Message}" });
         }
         catch (Exception ex)
         {
