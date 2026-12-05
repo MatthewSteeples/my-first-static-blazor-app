@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { Hello } from "./endpoints/hello";
 import { Sync } from "./endpoints/sync";
 import { SyncEvent } from "./endpoints/syncEvent";
+import { DeleteReminders, PutReminders, VapidPublicKey } from "./endpoints/reminders";
 import { TaskCreate } from "./endpoints/taskCreate";
 import { TaskDelete } from "./endpoints/taskDelete";
 import { TaskFetch } from "./endpoints/taskFetch";
@@ -28,6 +29,9 @@ openapi.get("/api/hello", Hello);
 openapi.get("/api/sync", Sync);
 openapi.post("/api/sync", Sync);
 openapi.post("/api/sync/event", SyncEvent);
+openapi.get("/api/push/vapid-public-key", VapidPublicKey);
+openapi.put("/api/reminders", PutReminders);
+openapi.delete("/api/reminders", DeleteReminders);
 
 // Export the Hono app
 export default app;

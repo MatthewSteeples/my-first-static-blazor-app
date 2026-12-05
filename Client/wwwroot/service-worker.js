@@ -1,3 +1,4 @@
+self.importScripts('./service-worker-reminders.js');
 // In development, always fetch from the network and do not enable offline support.
 // This is because caching would make development more difficult (changes would not
 // be reflected on the first load after each change).
@@ -10,7 +11,7 @@ self.addEventListener('message', event => {
 });
 
 const authDbName = 'BlazorTracker';
-const authDbVersion = 2;
+const authDbVersion = 3;
 const authStoreName = 'auth';
 const authJwtKey = 'jwt';
 const appSettingsKey = 'app-settings:v1';
@@ -26,6 +27,9 @@ function openAuthDb() {
 			}
 			if (!db.objectStoreNames.contains(syncStoreName)) {
 				db.createObjectStore(syncStoreName, { keyPath: 'id' });
+			}
+			if (!db.objectStoreNames.contains('reminders')) {
+				db.createObjectStore('reminders', { keyPath: 'itemId' });
 			}
 		};
 		request.onsuccess = () => resolve(request.result);

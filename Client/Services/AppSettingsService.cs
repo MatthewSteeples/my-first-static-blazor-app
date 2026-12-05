@@ -9,6 +9,8 @@ public interface IAppSettingsService
     Task<AppSettings> GetAsync();
     Task<bool> GetExperimentalCloudflareApiPostingEnabledAsync();
     Task SetExperimentalCloudflareApiPostingEnabledAsync(bool enabled);
+    Task SetRemindersConsentAsync(bool consent);
+    Task SetHideNamesInNotificationsAsync(bool hide);
 }
 
 public sealed class AppSettingsService : IAppSettingsService
@@ -49,5 +51,26 @@ public sealed class AppSettingsService : IAppSettingsService
         settings.ExperimentalCloudflareApiPostingEnabled = enabled;
         await _localStorage.SetItemAsync(StorageKey, settings);
         await _jsRuntime.InvokeVoidAsync("syncPostingSettings.setEnabled", enabled);
+    }
+
+    public async Task SetRemindersConsentAsync(bool consent)
+    {
+        var settings = await GetAsync();
+        settings.RemindersConsent = consent;
+        await SaveAndMirrorAsync(settings);
+    }
+
+    public async Task SetHideNamesInNotificationsAsync(bool hide)
+    {
+        var settings = await GetAsync();
+        settings.HideNamesInNotifications = hide;
+        await SaveAndMirrorAsync(settings);
+    }
+
+    // The service worker reads reminder settings from the IndexedDB copy of app-settings:v1.
+    private async Task SaveAndMirrorAsync(AppSettings settings)
+    {
+        await _localStorage.SetItemAsync(StorageKey, settings);
+        await _jsRuntime.InvokeVoidAsync("syncPostingSettings.mirrorToIndexedDb");
     }
 }

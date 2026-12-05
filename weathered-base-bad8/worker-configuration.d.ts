@@ -9,6 +9,8 @@ declare namespace Cloudflare {
 	interface Env {
 		ASSETS: Fetcher;
 		SYNC_DO: DurableObjectNamespace<import("./src/index").SyncDurableObject>;
+		/** Secret: EC P-256 private JWK (JSON) used to sign VAPID push requests. */
+		VAPID_PRIVATE_KEY: string;
 	}
 }
 interface Env extends Cloudflare.Env {}

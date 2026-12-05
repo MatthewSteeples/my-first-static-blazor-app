@@ -23,3 +23,26 @@ This is an example project made to be used as a quick start into building OpenAP
 1. Run `wrangler dev` to start a local instance of the API.
 2. Open `http://localhost:8787/` in your browser to see the Swagger interface where you can try the endpoints.
 3. Changes made in the `src/` folder will automatically trigger the server to reload, you only need to refresh the Swagger interface.
+
+## Tests
+
+Run `npm test` (vitest) and `npm run typecheck`. The Cloudflare build (`.cloudflare/build.sh`) runs both and will not publish if either fails.
+
+## Due-dose reminders (Web Push)
+
+Reminders are sent as payload-less Web Push messages signed with VAPID. The only secret is
+`VAPID_PRIVATE_KEY`: an EC P-256 **private** JWK as JSON (`kty`, `crv`, `d`, `x`, `y`). The public key the
+browsers subscribe with is derived from it and served at `GET /api/push/vapid-public-key`.
+
+Generate a key pair (Node 20+):
+
+```sh
+node -e "crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign']).then(p=>crypto.subtle.exportKey('jwk',p.privateKey)).then(({kty,crv,d,x,y})=>console.log(JSON.stringify({kty,crv,d,x,y})))"
+```
+
+- **Production:** run `npx wrangler secret put VAPID_PRIVATE_KEY` and paste the JSON. Set it before the first
+  deploy that contains reminders; without it the key endpoint returns 503 and no pushes are sent.
+- **Local development:** put `VAPID_PRIVATE_KEY='<json>'` in `.dev.vars` (git-ignored).
+
+Keep the key safe. Losing or rotating it invalidates every browser subscription; clients subscribe again the
+next time they start.

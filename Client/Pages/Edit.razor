@@ -9,6 +9,8 @@
 @inject Blazored.LocalStorage.ILocalStorageService localStorage
 @inject ISyncEventService syncEventService
 @inject IDialogService DialogService
+@inject IDueReminderService DueReminders
+@inject IAppSettingsService AppSettings
 
 <PageTitle>Edit Item</PageTitle>
 
@@ -25,6 +27,24 @@
         <div class="form-field">
             <label class="form-label">Default Stock Usage</label>
             <InputNumber @bind-Value="Item.DefaultStockUsage" class="form-control form-control-sm narrow-input" />
+        </div>
+
+        <div class="form-field">
+            <div class="form-check form-switch" @key="_reminderSwitchVersion">
+                <input class="form-check-input" type="checkbox" role="switch" id="remindWhenDue"
+                       checked="@Item.RemindWhenDue" disabled="@_reminderBusy" @onchange="OnReminderToggled" />
+                <label class="form-check-label" for="remindWhenDue">
+                    Remind me when due <span class="badge text-bg-secondary">Beta</span>
+                </label>
+            </div>
+            @if (_reminderPaused)
+            {
+                <p class="section-hint mb-0">Paused: reminder consent was withdrawn in Settings.</p>
+            }
+            @if (!string.IsNullOrEmpty(_reminderMessage))
+            {
+                <p class="text-danger small mb-0" role="alert">@_reminderMessage</p>
+            }
         </div>
     </div>
 
@@ -155,6 +175,11 @@
     private int showHistoryCount = 5;
     private bool _isNewItem;
 
+    private bool _reminderBusy;
+    private bool _reminderPaused;
+    private string? _reminderMessage;
+    private int _reminderSwitchVersion;
+
     private static void UpdateOccurrenceDate(Occurrence occurrence, DateTime? localDate)
     {
         if (localDate is null)
@@ -183,6 +208,71 @@
             Item.Id = Id;
             _isNewItem = true;
         }
+
+        var settings = await AppSettings.GetAsync();
+        _reminderPaused = Item.RemindWhenDue && !settings.RemindersConsent;
+    }
+
+    // The flag is only saved with Save, so Cancel still discards it.
+    private async Task OnReminderToggled(ChangeEventArgs e)
+    {
+        _reminderMessage = null;
+        var turnOn = e.Value is true;
+
+        if (!turnOn)
+        {
+            Item.RemindWhenDue = false;
+            _reminderPaused = false;
+            return;
+        }
+
+        _reminderBusy = true;
+        try
+        {
+            var settings = await AppSettings.GetAsync();
+            if (!settings.RemindersConsent)
+            {
+                var consent = await DialogService.ShowDialogAsync<RemindersConsentDialog>(new DialogOptions
+                {
+                    Header = { Title = "Allow reminders?" },
+                    Modal = true,
+                });
+                if (consent.Cancelled)
+                {
+                    RevertReminderSwitch();
+                    return;
+                }
+            }
+
+            var result = await DueReminders.EnableAsync();
+            if (result != ReminderEnableResult.Enabled)
+            {
+                _reminderMessage = result switch
+                {
+                    ReminderEnableResult.PermissionDenied => "Reminders need notification permission. Allow notifications for this site in your browser settings, then try again.",
+                    ReminderEnableResult.Unsupported => "This browser can't receive reminders. On iPhone or iPad, add the app to your home screen first and open it from there.",
+                    _ => "Couldn't reach the reminder server. Try again when you're online.",
+                };
+                RevertReminderSwitch();
+                return;
+            }
+
+            if (!settings.RemindersConsent)
+                await AppSettings.SetRemindersConsentAsync(true);
+
+            Item.RemindWhenDue = true;
+            _reminderPaused = false;
+        }
+        finally
+        {
+            _reminderBusy = false;
+        }
+    }
+
+    private void RevertReminderSwitch()
+    {
+        Item.RemindWhenDue = false;
+        _reminderSwitchVersion++; // re-create the input so the browser's checkbox state matches
     }
 
     async void Save()

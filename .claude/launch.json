@@ -6,6 +6,12 @@
       "runtimeExecutable": "dotnet",
       "runtimeArgs": ["run", "--project", "Client/Client.csproj", "--launch-profile", "http", "--no-restore"],
       "port": 5000
+    },
+    {
+      "name": "worker",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "weathered-base-bad8", "run", "dev", "--", "--port", "8787"],
+      "port": 8787
     }
   ]
 }

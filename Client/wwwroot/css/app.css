@@ -587,3 +587,10 @@ code {
         text-align: left;
     }
 }
+
+/* Briefly highlights the card a reminder notification was tapped for. */
+.tracked-card.reminder-highlight {
+    outline: 3px solid var(--bs-primary, #0d6efd);
+    outline-offset: 2px;
+    transition: outline-color 0.3s ease;
+}

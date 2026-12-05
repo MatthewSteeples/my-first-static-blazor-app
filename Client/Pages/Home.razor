@@ -7,6 +7,8 @@
 
 @inject Blazored.LocalStorage.ILocalStorageService localStorage
 @inject NavigationManager Navigation
+@inject BlazorApp.Client.Services.IAppSettingsService AppSettings
+@inject IJSRuntime JS
 
 <PageTitle>Home</PageTitle>
 
@@ -30,6 +32,41 @@
         allItems.Sort(new TrackedItemComparerDescending(DateTime.UtcNow));
 
         items = allItems;
+        _remindersPaused = !(await AppSettings.GetAsync()).RemindersConsent;
+        _loaded = true;
+    }
+
+    // Set by a reminder notification tap (?item={id}). Only highlights the card: it never records a dose.
+    [SupplyParameterFromQuery(Name = "item")]
+    public string? HighlightItemId { get; set; }
+
+    private bool _remindersPaused;
+    private bool _loaded;
+    private string? _pendingHighlight;
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(HighlightItemId))
+        {
+            _pendingHighlight = HighlightItemId;
+            if (!string.IsNullOrEmpty(_searchFilter))
+            {
+                _searchFilter = "";
+                items = allItems;
+            }
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_pendingHighlight is null || !_loaded)
+            return;
+
+        var id = _pendingHighlight;
+        _pendingHighlight = null;
+        // An unknown id (item deleted since the notification) is simply ignored.
+        await JS.InvokeAsync<bool>("dueReminders.highlightItem", id);
+        await JS.InvokeVoidAsync("dueReminders.removeQuery");
     }
 }
 
@@ -61,7 +98,7 @@
             @foreach (var item in items)
             {
                 <FluentGridItem Style="min-width: 260px">
-                    <BlazorApp.Client.Components.TrackedItemComponent ItemToTrack="@item" />
+                    <BlazorApp.Client.Components.TrackedItemComponent ItemToTrack="@item" RemindersPaused="@_remindersPaused" />
                 </FluentGridItem>
             }
         </FluentGrid>

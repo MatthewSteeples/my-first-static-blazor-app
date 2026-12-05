@@ -1,6 +1,7 @@
 ﻿@using Microsoft.FluentUI.AspNetCore.Components
 @inject BlazorApp.Client.Services.PwaUpdateService PwaUpdateService
 @inject BlazorApp.Client.Services.PeriodicSyncService PeriodicSyncService
+@inject BlazorApp.Client.Services.IDueReminderService DueReminderService
 
 @inherits LayoutComponentBase
 <div class="page">
@@ -24,6 +25,7 @@
         {
             await PwaUpdateService.InitializeAsync();
             await PeriodicSyncService.InitializeAsync();
+            await DueReminderService.StartAsync();
         }
     }
 }

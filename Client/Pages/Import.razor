@@ -12,6 +12,7 @@
 @inject NavigationManager Navigation
 @inject IBrowserIdentityService identityService
 @inject ISyncEventService syncEventService
+@inject IDueReminderService dueReminderService
 
 <PageTitle>Import Data</PageTitle>
 
@@ -213,6 +214,9 @@
                     
                     if (keysDifferent)
                     {
+                        // Server reminders are stored per identity: clear them with the old token before the keys change.
+                        // The import's sync events then re-plan and upload them under the new identity.
+                        await dueReminderService.ClearServerAsync();
                         await identityService.UpdateIdentityKeysAsync(importedIdentity.PublicKey, importedIdentity.PrivateKey);
                         identityMessage = "Identity keypair updated.";
                     }
@@ -250,6 +254,9 @@
                 }
             }
             
+            // Re-plan reminders (also covers an identity-only import that adds no items).
+            dueReminderService.NotifyItemsChanged();
+
             var successMessage = $"Successfully imported {importedItemsCount} tracked item(s).";
             if (!string.IsNullOrEmpty(identityMessage))
             {

@@ -10,6 +10,7 @@
 @inject PwaUpdateService PwaUpdateService
 @inject Microsoft.FluentUI.AspNetCore.Components.IThemeService ThemeService
 @inject Blazored.LocalStorage.ILocalStorageService LocalStorage
+@inject IDueReminderService DueReminders
 @implements IDisposable
 
 <PageTitle>Settings</PageTitle>
@@ -95,6 +96,47 @@
 <div class="mt-4">
     <div class="card">
         <div class="card-header">
+            <h5>Reminders <span class="badge text-bg-secondary">Beta</span></h5>
+        </div>
+        <div class="card-body">
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="remindersConsent"
+                       checked="@remindersConsent" disabled="@reminderBusy" @onchange="OnRemindersConsentChanged" />
+                <label class="form-check-label" for="remindersConsent">Allow due-dose reminders</label>
+            </div>
+            <div class="form-check form-switch mt-2">
+                <input class="form-check-input" type="checkbox" role="switch" id="hideNames"
+                       checked="@hideNames" @onchange="OnHideNamesChanged" />
+                <label class="form-check-label" for="hideNames">Hide item names in notifications</label>
+            </div>
+
+            <dl class="row mt-3 mb-2">
+                <dt class="col-sm-4">Notifications:</dt>
+                <dd class="col-sm-8">@PermissionText</dd>
+                <dt class="col-sm-4">This device:</dt>
+                <dd class="col-sm-8">@(subscribed ? "Subscribed to reminders" : "Not subscribed")</dd>
+            </dl>
+
+            @if (remindersOn && !remindersConsent)
+            {
+                <p class="mb-2">Reminders are paused on items that have them turned on. Allow reminders again to resume them.</p>
+            }
+
+            <p class="text-muted mb-0">
+                <small>
+                    Turn reminders on for each item in its editor. They're delivered by our server, which receives this device's
+                    push address, the IDs of items with reminders on and when each is next due. It never receives item names,
+                    dose history, limits or stock. Reminders apply only to this device, they don't repeat if you don't take a
+                    dose, and tapping one never records a dose. Withdrawing consent deletes the reminder data from the server.
+                </small>
+            </p>
+        </div>
+    </div>
+</div>
+
+<div class="mt-4">
+    <div class="card">
+        <div class="card-header">
             <h5>Appearance</h5>
         </div>
         <div class="card-body">
@@ -173,6 +215,12 @@
 
     private BrowserIdentity? identity;
     private bool experimentalApiPostingEnabled;
+    private bool remindersConsent;
+    private bool hideNames;
+    private bool reminderBusy;
+    private bool subscribed;
+    private bool remindersOn;
+    private ReminderPermission permission = ReminderPermission.Unsupported;
     private string appVersion = string.Empty;
     private bool updateAvailable = false;
     private bool isCheckingForUpdates = false;
@@ -183,6 +231,11 @@
         identity = await identityService.GetOrCreateIdentityAsync();
         experimentalApiPostingEnabled = await AppSettingsService.GetExperimentalCloudflareApiPostingEnabledAsync();
         themeMode = await GetStoredThemeModeAsync();
+
+        var settings = await AppSettingsService.GetAsync();
+        remindersConsent = settings.RemindersConsent;
+        hideNames = settings.HideNamesInNotifications;
+        await RefreshReminderStatusAsync();
 
         appVersion = typeof(Program).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "Unknown";
@@ -225,6 +278,53 @@
     {
         experimentalApiPostingEnabled = e.Value is bool enabled && enabled;
         await AppSettingsService.SetExperimentalCloudflareApiPostingEnabledAsync(experimentalApiPostingEnabled);
+    }
+
+    private string PermissionText => permission switch
+    {
+        ReminderPermission.Allowed => "Allowed",
+        ReminderPermission.Blocked => "Blocked. Allow notifications for this site in your browser's site settings.",
+        ReminderPermission.NotAsked => "Not asked yet",
+        _ => "Not supported in this browser. On iPhone or iPad, add the app to your home screen to get reminders.",
+    };
+
+    private async Task RefreshReminderStatusAsync()
+    {
+        permission = await DueReminders.GetPermissionAsync();
+        subscribed = await DueReminders.IsSubscribedAsync();
+        remindersOn = await DueReminders.HasRemindersOnAsync();
+    }
+
+    private async Task OnRemindersConsentChanged(ChangeEventArgs e)
+    {
+        reminderBusy = true;
+        try
+        {
+            remindersConsent = e.Value is true;
+            if (remindersConsent)
+            {
+                // Resume paused items: they need permission and a subscription again.
+                if (await DueReminders.HasRemindersOnAsync())
+                    await DueReminders.EnableAsync();
+                await DueReminders.GiveConsentAsync();
+            }
+            else
+            {
+                await DueReminders.WithdrawConsentAsync();
+            }
+
+            await RefreshReminderStatusAsync();
+        }
+        finally
+        {
+            reminderBusy = false;
+        }
+    }
+
+    private async Task OnHideNamesChanged(ChangeEventArgs e)
+    {
+        hideNames = e.Value is true;
+        await AppSettingsService.SetHideNamesInNotificationsAsync(hideNames);
     }
 
     private async Task<ThemeMode> GetStoredThemeModeAsync()

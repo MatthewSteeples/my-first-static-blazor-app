@@ -8,3 +8,10 @@ export const syncEvents = sqliteTable("sync_events", {
 	payload: text("payload"),
 	receivedAt: text("received_at").notNull(),
 });
+
+// One row per item with a reminder. Holds only the item id and times: never names or history.
+export const reminders = sqliteTable("reminders", {
+	itemId: text("item_id").primaryKey(),
+	dueAt: text("due_at").notNull(),
+	sentAt: text("sent_at"),
+});

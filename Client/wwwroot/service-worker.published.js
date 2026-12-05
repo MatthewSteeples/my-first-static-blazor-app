@@ -2,6 +2,7 @@
 // offline support. See https://aka.ms/blazor-offline-considerations
 
 self.importScripts('./service-worker-assets.js');
+self.importScripts('./service-worker-reminders.js');
 self.addEventListener('install', event => event.waitUntil(onInstall(event)));
 self.addEventListener('activate', event => event.waitUntil(onActivate(event)));
 self.addEventListener('fetch', event => event.respondWith(onFetch(event)));
@@ -26,7 +27,7 @@ const baseUrl = new URL(base, self.origin);
 const manifestUrlList = self.assetsManifest.assets.map(asset => new URL(asset.url, baseUrl).href);
 
 const authDbName = 'BlazorTracker';
-const authDbVersion = 2;
+const authDbVersion = 3;
 const authStoreName = 'auth';
 const authJwtKey = 'jwt';
 const appSettingsKey = 'app-settings:v1';
@@ -42,6 +43,9 @@ function openAuthDb() {
             }
             if (!db.objectStoreNames.contains(syncStoreName)) {
                 db.createObjectStore(syncStoreName, { keyPath: 'id' });
+            }
+            if (!db.objectStoreNames.contains('reminders')) {
+                db.createObjectStore('reminders', { keyPath: 'itemId' });
             }
         };
         request.onsuccess = () => resolve(request.result);

@@ -8,15 +8,21 @@ public class SyncEventService : ISyncEventService
 {
 	private readonly IJSRuntime _jsRuntime;
 	private readonly IAppSettingsService _appSettingsService;
+	private readonly IDueReminderService _dueReminderService;
 
-	public SyncEventService(IJSRuntime jsRuntime, IAppSettingsService appSettingsService)
+	public SyncEventService(IJSRuntime jsRuntime, IAppSettingsService appSettingsService, IDueReminderService dueReminderService)
 	{
 		_jsRuntime = jsRuntime;
 		_appSettingsService = appSettingsService;
+		_dueReminderService = dueReminderService;
 	}
 
 	public async Task EnqueueAsync(SyncEvent syncEvent)
 	{
+		// Every item save, track, delete and import comes through here, so it also refreshes reminders.
+		// Reminders have their own consent and don't depend on the posting setting below.
+		_dueReminderService.NotifyItemsChanged();
+
 		if (!await _appSettingsService.GetExperimentalCloudflareApiPostingEnabledAsync())
 			return;
 

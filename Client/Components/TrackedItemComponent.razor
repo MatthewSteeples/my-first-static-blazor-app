@@ -9,7 +9,7 @@
 @inject NavigationManager Navigation
 @inject ISyncEventService syncEventService
 
-<div class="tracked-card @StatusClass">
+<div class="tracked-card @StatusClass" id="item-@ItemToTrack.Id">
     <div class="tracked-card-header">
         <div class="tracked-title">
             <span class="tracked-name">@ItemToTrack.Name</span>
@@ -22,6 +22,17 @@
                     case StatusEnum.OverLimit:
                         <FluentIcon Value="@(new Filled.Size20.ErrorCircle())" Color="@Color.Error" Title="Over limit" />
                         break;
+                }
+                @if (ItemToTrack.RemindWhenDue)
+                {
+                    @if (RemindersPaused)
+                    {
+                        <FluentIcon Value="@(new Regular.Size20.AlertOff())" Color="@Color.Neutral" Title="Reminder paused: consent withdrawn in Settings" />
+                    }
+                    else
+                    {
+                        <FluentIcon Value="@(new Regular.Size20.Alert())" Color="@Color.Neutral" Title="Reminder on" />
+                    }
                 }
                 @if (ItemToTrack.DefaultStockUsage.GetValueOrDefault() > 0 && ItemToTrack.StockAcquisitions.Any())
                 {
@@ -168,6 +179,10 @@
 
     [Parameter]
     public TrackedItem ItemToTrack { get; set; }
+
+    /// <summary>True when reminder consent is withdrawn, so items with reminders on show them as paused.</summary>
+    [Parameter]
+    public bool RemindersPaused { get; set; }
 
     private string StatusClass => ItemToTrack.GetStatus(DateTime.UtcNow) switch
     {

@@ -1,0 +1,27 @@
+@using Microsoft.FluentUI.AspNetCore.Components
+
+<FluentDialogBody>
+    <ChildContent>
+        <p>Reminders are sent to this device by our server, so it needs to know when to send them. Turning them on sends:</p>
+        <ul>
+            <li>this device's push notification address</li>
+            <li>the ID of each item with reminders on</li>
+            <li>the time each one is next due</li>
+        </ul>
+        <p>It never sends item names, dose history, limits or stock. Notification text is built on this device.</p>
+        <p class="mb-0 text-muted small">Reminders are in beta and apply only to this device. Tapping one never records a dose. You can withdraw consent in Settings at any time.</p>
+    </ChildContent>
+    <ActionTemplate>
+        <button type="button" class="btn btn-secondary" @onclick="Cancel">Not now</button>
+        <button type="button" class="btn btn-primary" @onclick="Confirm">Allow reminders</button>
+    </ActionTemplate>
+</FluentDialogBody>
+
+@code {
+    [CascadingParameter]
+    public IDialogInstance Dialog { get; set; } = default!;
+
+    private async Task Confirm() => await Dialog.CloseAsync(DialogResult.Ok(true));
+
+    private async Task Cancel() => await Dialog.CloseAsync(DialogResult.Cancel());
+}

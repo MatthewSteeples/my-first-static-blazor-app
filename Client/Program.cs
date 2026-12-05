@@ -25,6 +25,7 @@ builder.Services.AddScoped(sp => new HttpClient
 builder.Services.AddScoped<IBrowserIdentityService, BrowserIdentityService>();
 builder.Services.AddScoped<IAppSettingsService, AppSettingsService>();
 builder.Services.AddScoped<ISyncEventService, SyncEventService>();
+builder.Services.AddScoped<IDueReminderService, DueReminderService>();
 
 var app = builder.Build();
 

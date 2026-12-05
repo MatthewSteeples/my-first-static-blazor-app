@@ -3,7 +3,7 @@
 
 (function () {
 	const DB_NAME = 'BlazorTracker';
-	const DB_VERSION = 2;
+	const DB_VERSION = 3;
 	const AUTH_STORE = 'auth';
 	const SYNC_STORE = 'syncQueue';
 
@@ -17,6 +17,9 @@
 				}
 				if (!db.objectStoreNames.contains(SYNC_STORE)) {
 					db.createObjectStore(SYNC_STORE, { keyPath: 'id' });
+				}
+				if (!db.objectStoreNames.contains('reminders')) {
+					db.createObjectStore('reminders', { keyPath: 'itemId' });
 				}
 			};
 			request.onsuccess = () => resolve(request.result);

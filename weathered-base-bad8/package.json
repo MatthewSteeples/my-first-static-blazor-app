@@ -7,6 +7,7 @@
     "dev": "wrangler dev",
     "start": "wrangler dev",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
     "cf-typegen": "wrangler types"
   },
   "dependencies": {
@@ -20,6 +21,7 @@
     "@types/service-worker-mock": "^2.0.4",
     "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
     "wrangler": "^4.168.0"
   }
 }

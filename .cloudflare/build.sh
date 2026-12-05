@@ -16,4 +16,10 @@ mkdir -p "$HOME/.nuget/NuGet"
   --configfile "$HOME/.nuget/NuGet/NuGet.Config"
 
 ./dotnet/dotnet test ../Shared.Tests/Shared.Tests.csproj -c Release
+
+# Worker tests and typecheck gate the deploy too (reminder alarm and push logic).
+npm ci
+npm test
+npm run typecheck
+
 ./dotnet/dotnet publish ../Client/Client.csproj -c Release -o ./public

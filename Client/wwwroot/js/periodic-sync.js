@@ -7,7 +7,7 @@
 	const APP_SETTINGS_KEY = 'app-settings:v1';
 	const APP_SETTINGS_DB_KEY = 'app-settings:v1';
 	const DB_NAME = 'BlazorTracker';
-	const DB_VERSION = 2;
+	const DB_VERSION = 3;
 	const STORE_NAME = 'auth';
 	const SYNC_STORE = 'syncQueue';
 	const JWT_KEY = 'jwt';
@@ -35,6 +35,9 @@
 				}
 				if (!db.objectStoreNames.contains(SYNC_STORE)) {
 					db.createObjectStore(SYNC_STORE, { keyPath: 'id' });
+				}
+				if (!db.objectStoreNames.contains('reminders')) {
+					db.createObjectStore('reminders', { keyPath: 'itemId' });
 				}
 			};
 			request.onsuccess = () => resolve(request.result);
@@ -196,6 +199,11 @@
 	window.syncPostingSettings = {
 		isEnabled: async function () {
 			return isSyncPostingEnabledInLocalStorage();
+		},
+
+		// Copies the whole app-settings object (including reminder consent and hide-names) to IndexedDB for service workers.
+		mirrorToIndexedDb: async function () {
+			await syncAppSettingsToIndexedDb();
 		},
 
 		setEnabled: async function (enabled) {
