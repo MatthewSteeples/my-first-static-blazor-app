@@ -6,7 +6,10 @@ context: |
   safety-critical: specify it with concrete time-based scenarios and cover it in Shared.Tests.
   The Cloudflare build runs Shared.Tests and will not publish if any test fails.
   User data stays on the device by default. Anything that sends data off the device must be
-  opt-in, off by default, and gated by the experimental Cloudflare/API posting setting.
+  opt-in and off by default, and gated either by the experimental Cloudflare/API posting
+  setting or by a feature's own explicit consent that states exactly what is sent (for
+  example reminder consent). Send the minimum needed; never send item names or dose history
+  unless the posting setting is on.
   Stored data (localStorage JSON, export files) must stay readable by newer versions:
   changes to persisted models need a backward-compatible read path.
 
