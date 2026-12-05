@@ -47,7 +47,7 @@
 
 - [x] 7.1 Run `dotnet test Shared.Tests` and `dotnet build Client -c Release` and confirm both succeed.
 - [x] 7.2 With the 3,000-dose dataset plus four smaller items, measure time from navigation to the Home cards rendering on the previous build and on this build (Performance panel or a `performance.now()` log), and record both numbers in the PR description.
-- [ ] 7.3 Install the PWA, go offline, and confirm the app loads, Track Now works and the dose is still there after reopening online.
+- [x] 7.3 Install the PWA, go offline, and confirm the app loads, Track Now works and the dose is still there after reopening online.
 
 ## Workflow follow-up
 
