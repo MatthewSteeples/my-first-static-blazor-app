@@ -1,11 +1,12 @@
-﻿@using System.IO
+@using System.IO
 @using BlazorApp.Shared
 @using System.Text
 @using BlazorApp.Client.Services
 @using System.Text.Json
 
 @inject IJSRuntime JS
-@inject Blazored.LocalStorage.ILocalStorageService localStorage
+@inject IItemStore ItemStore
+@inject IAppSettingsService AppSettings
 @inject IBrowserIdentityService identityService
 
 @*Taken from https://learn.microsoft.com/en-us/aspnet/core/blazor/file-downloads?view=aspnetcore-8.0#download-from-a-stream*@
@@ -24,22 +25,13 @@
     }
 </script>
 
-<button class="btn btn-info" @onclick="DownloadFileFromStream">Export</button>
+<button class="@ButtonClass" @onclick="DownloadFileFromStream">@Text</button>
 
 @code {
     private async Task<Stream> GetFileStream()
     {
-        var items = new List<TrackedItem>();
-
-        var keys = (await localStorage.KeysAsync()).Where(a => a.StartsWith(nameof(TrackedItem)));
-
-        foreach (var key in keys)
-        {
-            var item = await localStorage.GetItemAsync<TrackedItem>(key);
-
-            if (item != null)
-                items.Add(item);
-        }
+        // Every item with its full history, oldest dose first.
+        var items = await ItemStore.ExportAsync();
 
         // Get browser identity and include it in export
         var identity = await identityService.GetOrCreateIdentityAsync();
@@ -62,5 +54,21 @@
         using var streamRef = new DotNetStreamReference(stream: fileStream);
 
         await JS.InvokeVoidAsync("downloadFileFromStream", fileName, streamRef);
+
+        // Shown in Settings > Storage and used by the backup reminder.
+        await AppSettings.UpdateLocalAsync(s => s.LastExportUtc = DateTime.UtcNow);
+        await OnExported.InvokeAsync();
     }
+
+    /// <summary>Raised after the download has started.</summary>
+    [Parameter]
+    public EventCallback OnExported { get; set; }
+
+    /// <summary>Button text; defaults to "Export".</summary>
+    [Parameter]
+    public string Text { get; set; } = "Export";
+
+    /// <summary>Button CSS classes.</summary>
+    [Parameter]
+    public string ButtonClass { get; set; } = "btn btn-info";
 }

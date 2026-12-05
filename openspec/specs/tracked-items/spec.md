@@ -1,7 +1,7 @@
 # tracked-items Specification
 
 ## Purpose
-Creating, editing, deleting and storing tracked items (medications or anything else whose doses are logged) on the user's device. Implemented mainly in `Client/Pages/Edit.razor`, `Client/Components/TargetEditor.razor`, `Shared/TrackedItem.cs`, `Shared/OccurrenceTimestampHelper.cs`, `Shared/TimeSpanJsonConverter.cs` and `Shared/SerializationContext.cs`.
+Creating, editing, deleting and storing tracked items (medications or anything else whose doses are logged) on the user's device. Implemented mainly in `Client/Pages/Edit.razor`, `Client/Components/TargetEditor.razor`, `Shared/TrackedItem.cs`, `Shared/OccurrenceTimestampHelper.cs`, `Shared/TimeSpanJsonConverter.cs`, `Shared/SerializationContext.cs`, `Shared/ItemSummary.cs`, `Client/Services/ItemStore.cs` and `Client/wwwroot/js/item-store.js` (IndexedDB storage and migration).
 
 ## Requirements
 

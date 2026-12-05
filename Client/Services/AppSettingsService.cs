@@ -11,6 +11,9 @@ public interface IAppSettingsService
     Task SetExperimentalCloudflareApiPostingEnabledAsync(bool enabled);
     Task SetRemindersConsentAsync(bool consent);
     Task SetHideNamesInNotificationsAsync(bool hide);
+
+    /// <summary>Changes settings that service workers don't read (backup and storage dates) and saves them.</summary>
+    Task UpdateLocalAsync(Action<AppSettings> change);
 }
 
 public sealed class AppSettingsService : IAppSettingsService
@@ -65,6 +68,13 @@ public sealed class AppSettingsService : IAppSettingsService
         var settings = await GetAsync();
         settings.HideNamesInNotifications = hide;
         await SaveAndMirrorAsync(settings);
+    }
+
+    public async Task UpdateLocalAsync(Action<AppSettings> change)
+    {
+        var settings = await GetAsync();
+        change(settings);
+        await _localStorage.SetItemAsync(StorageKey, settings);
     }
 
     // The service worker reads reminder settings from the IndexedDB copy of app-settings:v1.

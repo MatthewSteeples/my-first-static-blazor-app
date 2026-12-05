@@ -12,7 +12,7 @@ namespace BlazorApp.Shared
     /// </summary>
     public static class ReminderPlanner
     {
-        public static IReadOnlyList<PlannedReminder> Plan(IEnumerable<TrackedItem> items, DateTime utcNow)
+        public static IReadOnlyList<PlannedReminder> Plan(IEnumerable<IDoseView> items, DateTime utcNow)
         {
             var result = new List<PlannedReminder>();
 
@@ -37,6 +37,6 @@ namespace BlazorApp.Shared
         }
 
         /// <summary>True when any item has reminders turned on, whether or not one is currently scheduled.</summary>
-        public static bool AnyActive(IEnumerable<TrackedItem> items) => items.Any(i => i?.RemindWhenDue == true);
+        public static bool AnyActive(IEnumerable<IDoseView> items) => items.Any(i => i?.RemindWhenDue == true);
     }
 }

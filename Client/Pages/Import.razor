@@ -8,7 +8,7 @@
 @using System.Linq
 
 @inject IJSRuntime JS
-@inject Blazored.LocalStorage.ILocalStorageService localStorage
+@inject IItemStore ItemStore
 @inject NavigationManager Navigation
 @inject IBrowserIdentityService identityService
 @inject ISyncEventService syncEventService
@@ -235,22 +235,15 @@
             // Import tracked items
             if (trackedItemsToImport != null)
             {
-                foreach (var item in trackedItemsToImport)
-                {
-                    if (item != null && item.Id != Guid.Empty)
-                    {
-                        var key = $"{nameof(TrackedItem)}{item.Id}";
-                        await localStorage.SetItemAsync(key, item);
-                        importedItemsCount++;
+                // All items in one transaction: a failure part-way stores none of them.
+                var toImport = trackedItemsToImport.Where(i => i != null && i.Id != Guid.Empty).ToList();
+                await ItemStore.ImportAsync(toImport);
+                importedItemsCount = toImport.Count;
 
-                        var payload = JsonSerializer.Serialize(item, SerializationContext.Default.TrackedItem);
-                        await syncEventService.EnqueueAsync(new SyncEvent
-                        {
-                            EventType = SyncEventType.Created,
-                            ItemId = item.Id,
-                            Payload = payload
-                        });
-                    }
+                foreach (var item in toImport)
+                {
+                    var payload = JsonSerializer.Serialize(item, SerializationContext.Default.TrackedItem);
+                    await syncEventService.EnqueueItemChangedAsync(SyncEventType.Created, item.Id, () => Task.FromResult<string?>(payload));
                 }
             }
             

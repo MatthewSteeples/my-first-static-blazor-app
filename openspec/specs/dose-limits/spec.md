@@ -1,7 +1,7 @@
 # dose-limits Specification
 
 ## Purpose
-Core safety logic for P4nda Tracker. A tracked item may have one or more limits ("targets"), each saying how many doses are allowed within a rolling time window (for example 1 every 4 hours and 4 every 24 hours for paracetamol). This capability decides whether an item is within its limits, when it is next safe to take, and how future doses should be spaced. The logic lives in `Shared/Target.cs` and `Shared/TrackedItem.cs` and is covered by `Shared.Tests`.
+Core safety logic for P4nda Tracker. A tracked item may have one or more limits ("targets"), each saying how many doses are allowed within a rolling time window (for example 1 every 4 hours and 4 every 24 hours for paracetamol). This capability decides whether an item is within its limits, when it is next safe to take, and how future doses should be spaced. The logic lives in `Shared/DoseCalculator.cs` (used by `Shared/Target.cs`, `Shared/TrackedItem.cs` and `Shared/ItemSummary.cs`) and is covered by `Shared.Tests`.
 
 ## Requirements
 

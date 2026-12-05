@@ -5,7 +5,7 @@
 @using Microsoft.FluentUI.AspNetCore.Components.Icons.Regular
 @using Microsoft.AspNetCore.Components
 
-@inject Blazored.LocalStorage.ILocalStorageService localStorage
+@inject BlazorApp.Client.Services.IItemStore ItemStore
 @inject NavigationManager Navigation
 @inject BlazorApp.Client.Services.IAppSettingsService AppSettings
 @inject IJSRuntime JS
@@ -13,26 +13,23 @@
 <PageTitle>Home</PageTitle>
 
 @code {
-    private List<TrackedItem> allItems = [];
-    private List<TrackedItem> items = [];
+    private List<ItemSummary> allItems = [];
+    private List<ItemSummary> items = [];
 
     protected override async Task OnInitializedAsync()
     {
-        // Load tracked items
-        var keys = (await localStorage.KeysAsync()).Where(a => a.StartsWith(nameof(TrackedItem)));
-
-        foreach (var key in keys)
-        {
-            var item = await localStorage.GetItemAsync<TrackedItem>(key);
-
-            if (item != null)
-                allItems.Add(item);
-        }
-
+        // Item summaries only: no dose history is read at start-up.
+        allItems = await ItemStore.LoadSummariesAsync();
         allItems.Sort(new TrackedItemComparerDescending(DateTime.UtcNow));
 
         items = allItems;
-        _remindersPaused = !(await AppSettings.GetAsync()).RemindersConsent;
+        var settings = await AppSettings.GetAsync();
+        _remindersPaused = !settings.RemindersConsent;
+
+        if (allItems.Count > 0 && settings.FirstItemsStoredUtc is null)
+            await AppSettings.UpdateLocalAsync(s => s.FirstItemsStoredUtc = DateTime.UtcNow);
+        _showBackupReminder = BackupReminder.ShouldShow(settings, allItems.Count > 0, DateTime.UtcNow);
+
         _loaded = true;
     }
 
@@ -41,6 +38,13 @@
     public string? HighlightItemId { get; set; }
 
     private bool _remindersPaused;
+    private bool _showBackupReminder;
+
+    private async Task DismissBackupReminder()
+    {
+        _showBackupReminder = false;
+        await AppSettings.UpdateLocalAsync(s => s.BackupReminderDismissedUtc = DateTime.UtcNow);
+    }
     private bool _loaded;
     private string? _pendingHighlight;
 
@@ -68,6 +72,15 @@
         await JS.InvokeAsync<bool>("dueReminders.highlightItem", id);
         await JS.InvokeVoidAsync("dueReminders.removeQuery");
     }
+}
+
+@if (_showBackupReminder)
+{
+    <div class="alert alert-info d-flex flex-wrap align-items-center gap-2" role="status">
+        <span class="me-auto">Your tracking data is only stored on this device. Export a backup so you don't lose it if the browser's data is cleared.</span>
+        <BlazorApp.Client.Components.Export Text="Export now" ButtonClass="btn btn-primary btn-sm" OnExported="() => _showBackupReminder = false" />
+        <button type="button" class="btn-close" aria-label="Dismiss backup reminder" title="Remind me in 30 days" @onclick="DismissBackupReminder"></button>
+    </div>
 }
 
 <div class="page-toolbar">

@@ -5,7 +5,7 @@
 @using Filled = Microsoft.FluentUI.AspNetCore.Components.Icons.Filled
 
 @inject INotificationService NotificationService
-@inject Blazored.LocalStorage.ILocalStorageService localStorage
+@inject IItemStore ItemStore
 @inject NavigationManager Navigation
 @inject ISyncEventService syncEventService
 
@@ -93,24 +93,27 @@
     </div>
 
     <Microsoft.FluentUI.AspNetCore.Components.FluentAccordion>
-        @if (ItemToTrack.PastOccurrences.Any())
+        @if (ItemToTrack.HasOccurrences)
         {
             <Microsoft.FluentUI.AspNetCore.Components.FluentAccordionItem Header="Past Occurrences">
                 <ul class="occurrence-list">
-                    @foreach (var occurrences in ItemToTrack.PastOccurrences.TakeLast(showHistoryCount).ToLookup(a => a.ActualTimestamp.ToLocalTime().Date).OrderByDescending(a => a.Key))
+                    @foreach (var occurrences in NewestHistory().ToLookup(a => a.Actual.ToLocalTime().Date).OrderByDescending(a => a.Key))
                     {
                         <li>
                             <strong>@occurrences.Key.ToShortDateString()</strong>
                             <ol>
-                                @foreach (var occurrence in occurrences.OrderByDescending(a => a.ActualTimestamp))
+                                @foreach (var occurrence in occurrences.OrderByDescending(a => a.Actual))
                                 {
-                                    <li>@occurrence.ActualTimestamp.ToLocalTime().ToShortTimeString()</li>
+                                    <li>@occurrence.Actual.ToLocalTime().ToShortTimeString()</li>
                                 }
                             </ol>
                         </li>
                     }
                 </ul>
-                <button class="btn btn-outline-secondary btn-sm" @onclick="() => showHistoryCount += 5">Show More</button>
+                @if (showHistoryCount < ItemToTrack.Count)
+                {
+                    <button class="btn btn-outline-secondary btn-sm" @onclick="ShowMoreHistory">Show More</button>
+                }
             </Microsoft.FluentUI.AspNetCore.Components.FluentAccordionItem>
         }
 
@@ -132,16 +135,9 @@
 @code {
     async Task OnClick()
     {
-        ItemToTrack.AddOccurrence(DateTime.UtcNow);
-        await localStorage.SetItemAsync(nameof(TrackedItem) + ItemToTrack.Id, ItemToTrack);
-
-        var payload = System.Text.Json.JsonSerializer.Serialize(ItemToTrack, SerializationContext.Default.TrackedItem);
-        await syncEventService.EnqueueAsync(new SyncEvent
-        {
-            EventType = SyncEventType.Updated,
-            ItemId = ItemToTrack.Id,
-            Payload = payload
-        });
+        await ItemStore.TrackAsync(ItemToTrack, DateTime.UtcNow, ItemToTrack.DefaultStockUsage);
+        _loadedHistory = null;
+        await syncEventService.EnqueueItemChangedAsync(SyncEventType.Updated, ItemToTrack.Id, FullItemJson);
 
         await NotificationService.ShowSuccessToastAsync("Tracked " + ItemToTrack.Name, string.Empty, 5, "Edit Time", _ =>
         {
@@ -160,25 +156,36 @@
         Navigation.NavigateTo("/stats/" + ItemToTrack.Id);
     }
 
-    async void toggleFavourite()
+    async Task toggleFavourite()
     {
-        ItemToTrack.Favourite = !ItemToTrack.Favourite;
-        await localStorage.SetItemAsync(nameof(TrackedItem) + ItemToTrack.Id, ItemToTrack);
-
-        var payload = System.Text.Json.JsonSerializer.Serialize(ItemToTrack, SerializationContext.Default.TrackedItem);
-        await syncEventService.EnqueueAsync(new SyncEvent
-        {
-            EventType = SyncEventType.Updated,
-            ItemId = ItemToTrack.Id,
-            Payload = payload
-        });
+        await ItemStore.SetFavouriteAsync(ItemToTrack, !ItemToTrack.Favourite);
+        await syncEventService.EnqueueItemChangedAsync(SyncEventType.Updated, ItemToTrack.Id, FullItemJson);
     }
 
+    // Only called when posting is on: the sync payload is the full item with its whole history.
+    private async Task<string?> FullItemJson()
+    {
+        var item = await ItemStore.GetItemAsync(ItemToTrack.Id);
+        return item is null ? null : System.Text.Json.JsonSerializer.Serialize(item, SerializationContext.Default.TrackedItem);
+    }
+
+    // Newest doses first: from the summary while it has enough, otherwise read from storage.
+    private IEnumerable<StoredOccurrence> NewestHistory() =>
+        (_loadedHistory ?? ItemToTrack.NewestFirst()).Take(showHistoryCount);
+
+    private async Task ShowMoreHistory()
+    {
+        showHistoryCount += 5;
+        if (showHistoryCount > ItemToTrack.Recent.Count && (_loadedHistory is null || _loadedHistory.Count < showHistoryCount))
+            _loadedHistory = await ItemStore.GetNewestOccurrencesAsync(ItemToTrack.Id, showHistoryCount);
+    }
+
+    private List<StoredOccurrence>? _loadedHistory;
     private int showHistoryCount = 5;
     private int showFutureCount = 5;
 
-    [Parameter]
-    public TrackedItem ItemToTrack { get; set; }
+    [Parameter, EditorRequired]
+    public ItemSummary ItemToTrack { get; set; } = null!;
 
     /// <summary>True when reminder consent is withdrawn, so items with reminders on show them as paused.</summary>
     [Parameter]
@@ -195,10 +202,9 @@
     {
         get
         {
-            if (ItemToTrack.PastOccurrences.Any())
+            if (ItemToTrack.LastActual is { } last)
             {
-                var max = ItemToTrack.PastOccurrences.Select(a => a.ActualTimestamp).Max().ToLocalTime();
-                return max.ToRelativeDateString();
+                return last.ToLocalTime().ToRelativeDateString();
             }
 
             return "Never";

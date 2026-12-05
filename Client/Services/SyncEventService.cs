@@ -29,4 +29,22 @@ public class SyncEventService : ISyncEventService
 		var json = JsonSerializer.Serialize(syncEvent, SerializationContext.Default.SyncEvent);
 		await _jsRuntime.InvokeVoidAsync("syncPush.enqueueAndPushSyncEvent", json);
 	}
+
+	public async Task EnqueueItemChangedAsync(SyncEventType eventType, Guid itemId, Func<Task<string?>>? payload)
+	{
+		_dueReminderService.NotifyItemsChanged();
+
+		if (!await _appSettingsService.GetExperimentalCloudflareApiPostingEnabledAsync())
+			return;
+
+		var syncEvent = new SyncEvent
+		{
+			EventType = eventType,
+			ItemId = itemId,
+			Payload = payload is null ? null : await payload(),
+		};
+
+		var json = JsonSerializer.Serialize(syncEvent, SerializationContext.Default.SyncEvent);
+		await _jsRuntime.InvokeVoidAsync("syncPush.enqueueAndPushSyncEvent", json);
+	}
 }

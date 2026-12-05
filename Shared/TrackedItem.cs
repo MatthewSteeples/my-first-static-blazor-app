@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace BlazorApp.Shared
 {
-    public class TrackedItem
+    public class TrackedItem : IDoseView
     {
         public TrackedItem() { }
         public TrackedItem(string name)
@@ -23,94 +24,60 @@ namespace BlazorApp.Shared
         public List<StockAcquisition> StockAcquisitions { get; set; } = [];
         public List<TimeOnly> Schedule { get; set; } = [];
 
-        public StatusEnum GetStatus(DateTime now)
-        {
-            var eligibleTargets = Targets.Where(t => t.Qty > 0 && t.Frequency > TimeSpan.Zero);
+        [JsonIgnore]
+        public DateTime? LastActualTimestamp =>
+            PastOccurrences.Count == 0 ? null : PastOccurrences.Max(o => o.ActualTimestamp);
 
-            if (eligibleTargets.Any() is false)
-                return StatusEnum.Ok;
+        private List<Target> EligibleTargets => DoseCalculator.Eligible(Targets);
 
-            var statuses = eligibleTargets.Select(t => t.GetStatus(now, PastOccurrences.Select(o => o.SafetyTimestamp)));
+        private List<DateTime> SortedSafetyTimestamps() =>
+            DoseCalculator.Sorted(PastOccurrences.Select(o => o.SafetyTimestamp));
 
-            return statuses.Max();
-        }
+        public StatusEnum GetStatus(DateTime now) =>
+            DoseCalculator.GetStatus(EligibleTargets, now, SortedSafetyTimestamps());
 
-        public IEnumerable<DateTime> GetFutureOccurrences(DateTime now, int count)
-        {
-            var eligibleTargets = Targets
-                .Where(t => t.Qty > 0 && t.Frequency > TimeSpan.Zero)
-                .ToList();
+        public IEnumerable<DateTime> GetFutureOccurrences(DateTime now, int count) =>
+            DoseCalculator.GetFutureOccurrences(EligibleTargets, now, count, SortedSafetyTimestamps());
 
-            if (eligibleTargets.Any() is false)
-                yield break;
-
-            var pastOccurrences = PastOccurrences
-                .Select(o => o.SafetyTimestamp)
-                .ToList();
-
-            for (int i = 0; i < count; i++)
-            {
-                var nextOccurrence = eligibleTargets.Select(t => t.GetEarliestOccurrence(now, pastOccurrences)).Max();
-
-                if (nextOccurrence == now && eligibleTargets.All(a => a.Qty > 1))
-                {
-                    nextOccurrence = eligibleTargets.Select(t => t.GetSpacedOccurrence(now, pastOccurrences)).Max();
-                }
-
-                yield return nextOccurrence;
-                pastOccurrences.Add(nextOccurrence);
-            }
-        }
-
-        public IEnumerable<DateTime> GetFutureSpacedOccurrences(DateTime now, int count)
-        {
-            var eligibleTargets = Targets
-                .Where(t => t.Qty > 0 && t.Frequency > TimeSpan.Zero)
-                .ToList();
-
-            if (eligibleTargets.Any() is false)
-                yield break;
-
-            var pastOccurrences = PastOccurrences
-                .Select(o => o.SafetyTimestamp)
-                .ToList();
-
-            DateTime nextOccurrence = now;
-
-            for (int i = 0; i < count; i++)
-            {
-                nextOccurrence = eligibleTargets.Select(t => t.GetSpacedOccurrence(nextOccurrence, pastOccurrences)).Max();
-
-                yield return nextOccurrence;
-                pastOccurrences.Add(nextOccurrence);
-            }
-        }
+        public IEnumerable<DateTime> GetFutureSpacedOccurrences(DateTime now, int count) =>
+            DoseCalculator.GetFutureSpacedOccurrences(EligibleTargets, now, count, SortedSafetyTimestamps());
 
         public void AddOccurrence(DateTime timestamp) => AddOccurrence(timestamp, DefaultStockUsage);
 
+        /// <summary>
+        /// Adds a dose and recalculates the safety timestamps of any doses with a later actual time.
+        /// <see cref="PastOccurrences"/> keeps recorded order; calculations use doses ordered by time.
+        /// </summary>
         public void AddOccurrence(DateTime timestamp, decimal? stockUsed)
         {
-            var eligibleTargets = Targets
-                .Where(t => t.Qty > 0 && t.Frequency > TimeSpan.Zero)
-                .ToList();
+            var eligible = EligibleTargets;
 
-            if (eligibleTargets.Any() is false)
+            var earlier = DoseCalculator.Sorted(PastOccurrences
+                .Where(o => o.ActualTimestamp < timestamp)
+                .Select(o => o.SafetyTimestamp));
+
+            var occurrence = new Occurrence
             {
-                PastOccurrences.Add(new Occurrence { ActualTimestamp = timestamp, SafetyTimestamp = timestamp, StockUsed = stockUsed });
-                return;
-            }
+                ActualTimestamp = timestamp,
+                SafetyTimestamp = DoseCalculator.ComputeSafety(eligible, timestamp, earlier),
+                StockUsed = stockUsed
+            };
+            PastOccurrences.Add(occurrence);
 
-            var nextOccurrence = eligibleTargets.Select(t => t.GetEarliestOccurrence(timestamp, PastOccurrences.Where(a => a.ActualTimestamp < timestamp).Select(o => o.SafetyTimestamp))).Max();
-
-            var futureOccurrences = PastOccurrences.Where(o => o.ActualTimestamp > timestamp).ToList();
-
-            PastOccurrences.Add(new Occurrence { ActualTimestamp = timestamp, SafetyTimestamp = nextOccurrence, StockUsed = stockUsed });
-
-            foreach (var item in futureOccurrences)
+            if (PastOccurrences.Any(o => o.ActualTimestamp > timestamp))
             {
-                item.SafetyTimestamp = eligibleTargets.Select(t => t.GetEarliestOccurrence(item.ActualTimestamp, PastOccurrences.Where(a => a.ActualTimestamp < item.ActualTimestamp).Select(o => o.SafetyTimestamp))).Max();
+                // Same objects as PastOccurrences, ordered by time (stable for equal times).
+                var byActual = SortedByActual();
+                DoseCalculator.RecomputeSafety(eligible, byActual, byActual.IndexOf(occurrence) + 1);
             }
         }
+
+        /// <summary>Recalculates every safety timestamp under the current limits, in actual-time order.</summary>
+        public void RecalculateAllSafetyTimestamps() =>
+            DoseCalculator.RecomputeSafety(EligibleTargets, SortedByActual());
+
+        /// <summary>The doses ordered by actual timestamp (stable for doses at the same instant).</summary>
+        public List<Occurrence> SortedByActual() => PastOccurrences.OrderBy(o => o.ActualTimestamp).ToList();
 
         public decimal CalculateCurrentStockLevel() // Paabd
         {

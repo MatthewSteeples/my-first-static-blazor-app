@@ -6,7 +6,7 @@
 @using Microsoft.FluentUI.AspNetCore.Components.Icons.Regular
 
 @inject NavigationManager Navigation
-@inject Blazored.LocalStorage.ILocalStorageService localStorage
+@inject IItemStore ItemStore
 @inject ISyncEventService syncEventService
 @inject IDialogService DialogService
 @inject IDueReminderService DueReminders
@@ -197,7 +197,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var loadedItem = await localStorage.GetItemAsync<TrackedItem>(nameof(TrackedItem) + Id);
+        var loadedItem = await ItemStore.GetItemAsync(Id);
 
         if (loadedItem != null)
         {
@@ -262,6 +262,7 @@
 
             Item.RemindWhenDue = true;
             _reminderPaused = false;
+            await ItemStore.EnsurePersistenceRequestedAsync();
         }
         finally
         {
@@ -277,24 +278,23 @@
 
     async void Save()
     {
-        //Reset all safety times in case the Targets have changed
-        var occurrences = Item.PastOccurrences;
-        Item.PastOccurrences = new List<Occurrence>();
-
-        foreach (var occurrence in occurrences)
+        foreach (var occurrence in Item.PastOccurrences)
         {
-            Item.AddOccurrence(OccurrenceTimestampHelper.TruncateToMinute(occurrence.ActualTimestamp), occurrence.StockUsed);
+            occurrence.ActualTimestamp = OccurrenceTimestampHelper.TruncateToMinute(occurrence.ActualTimestamp);
         }
 
-        await localStorage.SetItemAsync(nameof(TrackedItem) + Item.Id, Item);
+        // Recalculates every safety time (the limits may have changed) and replaces the stored item and history.
+        await ItemStore.SaveAsync(Item);
 
-        var payload = System.Text.Json.JsonSerializer.Serialize(Item, SerializationContext.Default.TrackedItem);
-        await syncEventService.EnqueueAsync(new SyncEvent
-        {
-            EventType = _isNewItem ? SyncEventType.Created : SyncEventType.Updated,
-            ItemId = Item.Id,
-            Payload = payload
-        });
+        // Data now exists that only lives here: ask the browser not to clear it automatically.
+        await AppSettings.UpdateLocalAsync(s => s.FirstItemsStoredUtc ??= DateTime.UtcNow);
+        await ItemStore.EnsurePersistenceRequestedAsync();
+
+        var item = Item;
+        await syncEventService.EnqueueItemChangedAsync(
+            _isNewItem ? SyncEventType.Created : SyncEventType.Updated,
+            Item.Id,
+            () => Task.FromResult<string?>(System.Text.Json.JsonSerializer.Serialize(item, SerializationContext.Default.TrackedItem)));
         _isNewItem = false;
 
         Navigation.NavigateTo("/");
@@ -329,12 +329,8 @@
             return;
         }
 
-        await localStorage.RemoveItemAsync(nameof(TrackedItem) + Item.Id);
-        await syncEventService.EnqueueAsync(new SyncEvent
-        {
-            EventType = SyncEventType.Deleted,
-            ItemId = Item.Id
-        });
+        await ItemStore.DeleteAsync(Item.Id);
+        await syncEventService.EnqueueItemChangedAsync(SyncEventType.Deleted, Item.Id, null);
         Navigation.NavigateTo("/");
     }
 }

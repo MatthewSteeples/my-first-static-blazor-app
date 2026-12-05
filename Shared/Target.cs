@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace BlazorApp.Shared
 {
@@ -9,87 +8,15 @@ namespace BlazorApp.Shared
         public int Qty { get; set; }
         public TimeSpan Frequency { get; set; }
 
-        public StatusEnum GetStatus(DateTime now, IEnumerable<DateTime> pastOccurrences)
-        {
-            var relevantPeriod = now - Frequency;
+        // These accept doses in any order; DoseCalculator works on them sorted by safety timestamp.
 
-            var relevantPastOccurrencesCount = pastOccurrences
-                .Where(o => o > relevantPeriod)
-                .Count();
+        public StatusEnum GetStatus(DateTime now, IEnumerable<DateTime> pastOccurrences) =>
+            DoseCalculator.GetStatus(this, now, DoseCalculator.Sorted(pastOccurrences));
 
-            if (relevantPastOccurrencesCount < Qty)
-            {
-                return StatusEnum.Ok;
-            }
-            else if (relevantPastOccurrencesCount == Qty)
-            {
-                return StatusEnum.AtLimit;
-            }
-            else
-            {
-                return StatusEnum.OverLimit;
-            }
-        }
+        public DateTime GetEarliestOccurrence(DateTime now, IEnumerable<DateTime> pastOccurrences) =>
+            DoseCalculator.GetEarliestOccurrence(this, now, DoseCalculator.Sorted(pastOccurrences));
 
-        public DateTime GetEarliestOccurrence(DateTime now, IEnumerable<DateTime> pastOccurrences)
-        {
-            var relevantPeriod = now - Frequency;
-
-            var relevantPastOccurrences = pastOccurrences
-                .Where(o => o >= relevantPeriod)
-                .ToList();
-
-            if (relevantPastOccurrences.Count < Qty)
-            {
-                return now;
-            }
-            else if (relevantPastOccurrences.Count == Qty)
-            {
-                return relevantPastOccurrences.Min().Add(Frequency);
-            }
-            else
-            {
-                return relevantPastOccurrences[relevantPastOccurrences.Count - Qty].Add(Frequency);
-            }
-        }
-
-        public DateTime GetSpacedOccurrence(DateTime now, IEnumerable<DateTime> pastOccurrences)
-        {
-            var relevantPeriod = now - Frequency;
-
-            var relevantPastOccurrences = pastOccurrences
-                .Where(o => o > relevantPeriod)
-                .ToList();
-
-            if (relevantPastOccurrences.Count == 0)
-            {
-                return now;
-            }
-            else if (relevantPastOccurrences.Count < Qty)
-            {
-                var mostRecentOccurrence = relevantPastOccurrences.Where(a => a <= now).DefaultIfEmpty().Min();
-
-                var diff = Qty - (Qty - relevantPastOccurrences.Count);
-                //var diff = 1;
-                var proRata = TimeSpan.FromMilliseconds((Frequency.TotalMilliseconds / Qty) * diff);
-
-                mostRecentOccurrence = mostRecentOccurrence.Add(proRata);
-
-                if (mostRecentOccurrence > now)
-                {
-                    return mostRecentOccurrence;
-                }
-
-                return now;
-            }
-            else if (relevantPastOccurrences.Count == Qty)
-            {
-                return relevantPastOccurrences.Min().Add(Frequency);
-            }
-            else
-            {
-                return relevantPastOccurrences[relevantPastOccurrences.Count - Qty].Add(Frequency);
-            }
-        }
+        public DateTime GetSpacedOccurrence(DateTime now, IEnumerable<DateTime> pastOccurrences) =>
+            DoseCalculator.GetSpacedOccurrence(this, now, DoseCalculator.Sorted(pastOccurrences));
     }
 }

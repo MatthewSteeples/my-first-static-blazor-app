@@ -1,7 +1,7 @@
 # home-dashboard Specification
 
 ## Purpose
-The everyday screens for logging doses: the Home page card list (`Client/Pages/Home.razor`, `Client/Components/TrackedItemComponent.razor`), the alternative table at `/Grid` (`Client/Pages/Grid.razor`), item ordering (`Shared/Comparers/TrackedItemComparer.cs`), relative time display (`Client/DateTimeHelper.cs`), navigation (`Client/Layout`) and the Getting Started guide.
+The everyday screens for logging doses: the Home page card list (`Client/Pages/Home.razor`, `Client/Components/TrackedItemComponent.razor`), the alternative table at `/Grid` (`Client/Pages/Grid.razor`), item ordering (`Shared/Comparers/TrackedItemComparer.cs`, over `Shared/IDoseView.cs`), item summaries (`Shared/ItemSummary.cs`, read through `Client/Services/ItemStore.cs`), relative time display (`Client/DateTimeHelper.cs`), navigation (`Client/Layout`) and the Getting Started guide.
 
 ## Requirements
 

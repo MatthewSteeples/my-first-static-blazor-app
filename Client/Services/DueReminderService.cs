@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BlazorApp.Shared;
-using Blazored.LocalStorage;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
@@ -60,7 +59,7 @@ public sealed class DueReminderService : IDueReminderService, IDisposable
     private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(400);
 
     private readonly IJSRuntime _js;
-    private readonly ILocalStorageService _localStorage;
+    private readonly IItemStore _itemStore;
     private readonly IAppSettingsService _settings;
     private readonly NavigationManager _navigation;
     private DotNetObjectReference<DueReminderService>? _selfRef;
@@ -68,10 +67,10 @@ public sealed class DueReminderService : IDueReminderService, IDisposable
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private bool _started;
 
-    public DueReminderService(IJSRuntime js, ILocalStorageService localStorage, IAppSettingsService settings, NavigationManager navigation)
+    public DueReminderService(IJSRuntime js, IItemStore itemStore, IAppSettingsService settings, NavigationManager navigation)
     {
         _js = js;
-        _localStorage = localStorage;
+        _itemStore = itemStore;
         _settings = settings;
         _navigation = navigation;
     }
@@ -235,18 +234,8 @@ public sealed class DueReminderService : IDueReminderService, IDisposable
     public async Task<bool> IsSubscribedAsync() =>
         await _js.InvokeAsync<string?>("dueReminders.getSubscriptionEndpoint") is not null;
 
-    private async Task<List<TrackedItem>> LoadItemsAsync()
-    {
-        var keys = (await _localStorage.KeysAsync()).Where(k => k.StartsWith(nameof(TrackedItem)));
-        var items = new List<TrackedItem>();
-        foreach (var key in keys)
-        {
-            var item = await _localStorage.GetItemAsync<TrackedItem>(key);
-            if (item is not null)
-                items.Add(item);
-        }
-        return items;
-    }
+    // Summaries are enough: planning needs only recent doses, names and flags.
+    private Task<List<ItemSummary>> LoadItemsAsync() => _itemStore.LoadSummariesAsync();
 
     private static string ToIso(DateTime utc) =>
         DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);

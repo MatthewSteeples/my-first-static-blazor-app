@@ -11,6 +11,7 @@
 @inject Microsoft.FluentUI.AspNetCore.Components.IThemeService ThemeService
 @inject Blazored.LocalStorage.ILocalStorageService LocalStorage
 @inject IDueReminderService DueReminders
+@inject IItemStore ItemStore
 @implements IDisposable
 
 <PageTitle>Settings</PageTitle>
@@ -31,7 +32,7 @@
                     Use <strong>Export</strong> to save a copy before clearing browser data or moving devices, then use <strong>Import Data</strong> to load that exported file back into the app later.
                 </p>
                 <div class="d-flex gap-2">
-                    <BlazorApp.Client.Components.Export />
+                    <BlazorApp.Client.Components.Export OnExported="OnExported" />
                     <a href="/import" class="btn btn-success">Import Data</a>
                 </div>
 
@@ -89,6 +90,56 @@
                     <p class="text-muted">Loading identity...</p>
                 }
             </div>
+        </div>
+    </div>
+</div>
+
+<div class="mt-4">
+    <div class="card" id="storage">
+        <div class="card-header">
+            <h5>Storage</h5>
+        </div>
+        <div class="card-body">
+            <p>Your tracking data is stored only in this browser on this device.</p>
+            <dl class="row mb-2">
+                <dt class="col-sm-5">Protected from automatic clearing</dt>
+                <dd class="col-sm-7">
+                    @if (storagePersisted)
+                    {
+                        <span class="text-success">Yes</span>
+                    }
+                    else
+                    {
+                        <span class="text-warning">No</span><span class="text-muted">: the browser may delete it if the device runs low on space</span>
+                    }
+                </dd>
+                @if (storageEstimate is { } estimate)
+                {
+                    <dt class="col-sm-5">Space used</dt>
+                    <dd class="col-sm-7">@FormatBytes(estimate.Usage)</dd>
+                }
+                <dt class="col-sm-5">Last export</dt>
+                <dd class="col-sm-7">@(lastExportUtc is { } exported ? exported.ToLocalTime().ToString("g") : "Never")</dd>
+            </dl>
+            @if (!storagePersisted)
+            {
+                <button class="btn btn-outline-primary btn-sm" @onclick="ProtectStorage" disabled="@protectBusy">Protect my data</button>
+                @if (protectDeclined)
+                {
+                    <p class="text-muted mt-2 mb-0">
+                        <small>The browser didn't allow it. Installing the app, or allowing notifications, makes browsers more likely to agree. Until then, export regularly.</small>
+                    </p>
+                }
+            }
+            @if (isSafariBrowserTab)
+            {
+                <div class="alert alert-warning mt-3 mb-0" role="note">
+                    Safari may delete this app's data if you don't use it for 7 days. Add it to your Home Screen (Share, then <strong>Add to Home Screen</strong>) and open it from there to keep your data.
+                </div>
+            }
+            <p class="text-muted mt-3 mb-0">
+                <small>Clearing your browsing data or uninstalling the app still removes everything. An export is your backup.</small>
+            </p>
         </div>
     </div>
 </div>
@@ -225,6 +276,12 @@
     private bool updateAvailable = false;
     private bool isCheckingForUpdates = false;
     private string updateStatusMessage = "You're up to date.";
+    private bool storagePersisted;
+    private StorageEstimate? storageEstimate;
+    private DateTime? lastExportUtc;
+    private bool isSafariBrowserTab;
+    private bool protectBusy;
+    private bool protectDeclined;
 
     protected override async Task OnInitializedAsync()
     {
@@ -235,7 +292,9 @@
         var settings = await AppSettingsService.GetAsync();
         remindersConsent = settings.RemindersConsent;
         hideNames = settings.HideNamesInNotifications;
+        lastExportUtc = settings.LastExportUtc;
         await RefreshReminderStatusAsync();
+        await RefreshStorageStatusAsync();
 
         appVersion = typeof(Program).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "Unknown";
@@ -247,6 +306,40 @@
             updateStatusMessage = "A new version is available!";
         }
     }
+
+    private async Task RefreshStorageStatusAsync()
+    {
+        storagePersisted = await ItemStore.IsPersistedAsync();
+        storageEstimate = await ItemStore.EstimateAsync();
+        isSafariBrowserTab = await ItemStore.IsSafariBrowserTabAsync();
+    }
+
+    private async Task ProtectStorage()
+    {
+        protectBusy = true;
+        try
+        {
+            storagePersisted = await ItemStore.RequestPersistenceAsync();
+            protectDeclined = !storagePersisted;
+        }
+        finally
+        {
+            protectBusy = false;
+        }
+    }
+
+    private async Task OnExported()
+    {
+        lastExportUtc = (await AppSettingsService.GetAsync()).LastExportUtc;
+        storageEstimate = await ItemStore.EstimateAsync();
+    }
+
+    private static string FormatBytes(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} bytes",
+        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
+        _ => $"{bytes / (1024.0 * 1024):0.#} MB",
+    };
 
     private void OnUpdateAvailable()
     {

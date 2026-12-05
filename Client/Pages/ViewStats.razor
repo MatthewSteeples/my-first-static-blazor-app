@@ -5,7 +5,7 @@
 @using BlazorApp.Shared
 
 @inject NavigationManager Navigation
-@inject Blazored.LocalStorage.ILocalStorageService localStorage
+@inject BlazorApp.Client.Services.IItemStore ItemStore
 
 <PageTitle>@PageTitle</PageTitle>
 
@@ -167,7 +167,7 @@ else
     {
         _hasLoaded = false;
 
-        var loadedItem = await localStorage.GetItemAsync<TrackedItem>(nameof(TrackedItem) + Id);
+        var loadedItem = await ItemStore.GetItemAsync(Id);
         Item = loadedItem;
         DailyUsagePoints = loadedItem == null
             ? []
